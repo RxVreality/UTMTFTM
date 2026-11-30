@@ -96,6 +96,14 @@ bool Store::load() {
   }
   decafAll = std::clamp(v.get("decaf_all", 0).asInt(), 0, decaf::kLevels - 1);
   decafPctAll = std::clamp(v.get("decaf_pct_all", 100).asInt(), decaf::kMinPct, decaf::kMaxPct);
+  const Json::Value& lie = v["lie_down"];
+  if (lie.isObject()) {
+    lieOn = lie.get("on", false).asBool();
+    lieStanding = lie.get("standing", true).asBool();
+    lieSitCm = std::clamp(lie.get("sit_cm", 120).asInt(), 90, 200);
+    lieStandCm = std::clamp(lie.get("stand_cm", 160).asInt(), 90, 200);
+    lieTurned = lie.get("turned", false).asBool();
+  }
   return true;
 }
 
@@ -126,6 +134,11 @@ bool Store::save() const {
   }
   v["decaf_all"] = decafAll;
   v["decaf_pct_all"] = decafPctAll;
+  v["lie_down"]["on"] = lieOn;
+  v["lie_down"]["standing"] = lieStanding;
+  v["lie_down"]["sit_cm"] = lieSitCm;
+  v["lie_down"]["stand_cm"] = lieStandCm;
+  v["lie_down"]["turned"] = lieTurned;
   return writeJson(dir() + "/profiles.json", v);
 }
 
@@ -405,6 +418,58 @@ void Store::publishDecaf() const {
   fhlive::seqWriteEnd(d.seq);
   logf("decaffeinate: step %d at %d%% for %s%s", level, pct, sceneKey.empty() ? "(no game)" : sceneKey.c_str(),
        level && dashboardUp && dashPointHand >= 0 ? (dashPointHand ? ", not the right hand while it points" : ", not the left hand while it points") : "");
+}
+
+bool Store::lieReady() {
+  fhlive::Shared* m = platform::mapLive();
+  return m && m->lie.magic.load(std::memory_order_acquire) == fhlive::kLieMagic;
+}
+
+void Store::publishLie(bool on, const M& turn) {
+  fhlive::Shared* m = platform::mapLive();
+  if (!m) return;
+  float q[4];
+  toQuat(turn, q);
+  fhlive::LieChannel& l = m->lie;
+  fhlive::seqWriteBegin(l.seq);
+  l.on = on ? 1 : 0;
+  for (int i = 0; i < 3; ++i) l.pos[i] = on ? turn.m[i][3] : 0.f;
+  for (int i = 0; i < 4; ++i) l.rot[i] = on ? q[i] : (i == 3 ? 1.f : 0.f);
+  fhlive::seqWriteEnd(l.seq);
+}
+
+void Store::lieBeat() {
+  fhlive::Shared* m = platform::mapLive();
+  if (m) m->lie.beat.fetch_add(1, std::memory_order_relaxed);
+}
+
+bool Store::lieHead(M& head) {
+  fhlive::Shared* m = platform::mapLive();
+  if (!m) return false;
+  const fhlive::LieChannel& l = m->lie;
+  for (int tries = 0; tries < 8; ++tries) {
+    const uint32_t s0 = l.headSeq.load(std::memory_order_acquire);
+    if (s0 == 0) return false;
+    if (s0 & 1) continue;
+    float p[3], q[4];
+    memcpy(p, l.headPos, sizeof p);
+    memcpy(q, l.headRot, sizeof q);
+    std::atomic_thread_fence(std::memory_order_acquire);
+    if (l.headSeq.load(std::memory_order_acquire) != s0) continue;
+    head = fromPosQuat(p, q);
+    return finite(head);
+  }
+  return false;
+}
+
+uint64_t Store::lieTurnedCount() {
+  fhlive::Shared* m = platform::mapLive();
+  return m ? m->lie.turned.load(std::memory_order_relaxed) : 0;
+}
+
+bool Store::lieRemoteDash() {
+  fhlive::Shared* m = platform::mapLive();
+  return m && m->lie.remoteDash.load(std::memory_order_relaxed) == 1;
 }
 
 bool Store::decafReady() {

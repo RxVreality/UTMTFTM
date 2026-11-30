@@ -95,7 +95,7 @@ struct World {
 } g;
 
 std::atomic<int> g_dashUploads{0}, g_otherUploads{0}, g_rawUploads{0}, g_savedShots{0};
-// How long handing SteamVR an image other than the dashboard takes. The log over Virtual Desktop: 43.6 ms a frame for the
+// How long handing SteamVR an image other than the dashboard takes. My log over Virtual Desktop: 43.6 ms a frame for the
 // bubble, against about 7 to draw it, so most of it was the handover.
 std::atomic<int> g_slowHandoverMs{0};
 std::atomic<bool> g_manifestRead{false};
@@ -549,6 +549,7 @@ void fillInterfaces() {
   FILL(g_system, IVRSystem, GetBoolTrackedDeviceProperty, sysBoolProp);
   FILL(g_system, IVRSystem, GetTrackedDeviceIndexForControllerRole, sysRoleDevice);
   FILL(g_system, IVRSystem, GetRawZeroPoseToStandingAbsoluteTrackingPose, sysIdentity);
+  FILL(g_system, IVRSystem, GetSeatedZeroPoseToStandingAbsoluteTrackingPose, sysIdentity);  // lying-down mode reads the play space
   FILL(g_system, IVRSystem, GetEyeToHeadTransform, sysEye);
   FILL(g_system, IVRSystem, GetDeviceToAbsoluteTrackingPose, sysDevicePoses);
   FILL(g_system, IVRSystem, PollNextEvent, sysPollEvent);
@@ -825,7 +826,7 @@ void scenarioPlace() {
   // controller's report is 80 ms old and SteamVR predicts it forward, so measure where the game draws both hands: the
   // dragged one should stay with the one dragging it. A quarter of a metre a second, a quick but ordinary drag.
   fakeserver::setStreamDelay(0.08);
-  g_slowHandoverMs = 40;  // and the bubble's image takes 40 ms to hand over, as it did in testing, so the program only gets round ~20 times a second
+  g_slowHandoverMs = 40;  // and the bubble's image takes 40 ms to hand over, as mine did, so the program only gets round ~20 times a second
   const double d[3] = {0.05, 0.03, -0.02};
   Pose right = kRightStart;
   Pose wanted = kLeftStart;
@@ -1088,7 +1089,7 @@ void scenarioBindings() {
 
 // Macros, through the real program and the real driver, from the Combos tab to a press in the game.
 // Records a macro the way the program does it: with the dashboard shut and a sign in front of you. Steam Link runs the dashboard
-// from the headset, and while it's open the PC hears no buttons at all (a test PC, 8 November), and it works better this way
+// from the headset, and while it's open the PC hears no buttons at all (seen on a PC), and it works better this way
 // on the Frame too. Steam Link also says every button again about 360 times a second, changed or not, and that flood is in here.
 void scenarioRecorded() {
   const size_t logStart = logText().size();

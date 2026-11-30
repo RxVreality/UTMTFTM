@@ -3546,7 +3546,7 @@ void Page::recordedSetName(const std::string& name) {
 
 // ---------------------------------------------------------------- the guided walkthroughs
 // What the Bindings and Combos tabs open on: one question a step, on a big picture of your own controllers, and only what that
-// step needs (13 November: "only expose them to what is relevant at the time"). Advanced is the full pages. Everything
+// step needs, nothing that isn't relevant at the time. Advanced is the full pages. Everything
 // here saves the same way they do, so the two always agree.
 
 static std::string firstJob(const std::string& action) {

@@ -22,8 +22,8 @@ constexpr float kLearnedMax = 0.25f;   // how far learning while you play may ev
 // Draft B (0.6.4): the stick's picture also marks where it jumps. False: draft A, the two lines of text only, the one in use.
 constexpr bool kFlickMarks = false;
 // Say how many times it jumped, not where from (where they start moves about from one go round to the next), and say along
-// the bottom that the ring shows every jump and the solid dot is what games get. This replaced the page as it was,
-// 20 November ("New wording"). False: the page as it was.
+// the bottom that the ring shows every jump and the solid dot is what games get. This replaced the page as it was
+// (20 November). False: the page as it was.
 constexpr bool kFlickWords = true;
 
 std::vector<std::string> flickWords(const std::vector<std::string>& lines, int flicks) {

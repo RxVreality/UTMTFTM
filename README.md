@@ -117,6 +117,27 @@ It's saved per controller, so a different controller gets its own check. It work
 
 I've run the check on my own Quest 3 over Virtual Desktop, and the hold was tuned on recordings of those checks and on made-up worn sticks in the tests. I haven't tried it on a stick that rests off the middle yet. If you have one, or one that flicks like mine, I'd love to hear how it does.
 
+## Lying down
+
+This is for playing on your back, in bed or on the sofa. Switch it on, lie down and recenter, and the whole game turns to match: where your face points becomes straight ahead, and the floor ends up below your chin instead of behind your head.
+
+![The Lie down tab on a Steam Frame](docs/lie-down.png)
+
+1. On the **Lie down** tab, switch it **On**.
+2. Lie down the way you'll play.
+3. Recenter (on a Frame, hold the Steam button). Or tap **Face forward**, and the game turns once you close the dashboard.
+
+**Your height in the game** is sitting or standing, and the arrows next to **Eye height** set how high your eyes are in the game. To go back, sit up and recenter, or switch it off. It suits games you play without walking around, and a game that tracks your body may think you're standing still.
+
+SteamVR won't tilt its play space, so the add-on turns your headset and controllers on their way into SteamVR instead. While it's on:
+
+- Room view shows your real room from where SteamVR thinks your head is, so while room view is open the game turns back to normal, as if you were sitting up. It turns again when you close room view.
+- When a Frame streams from a PC over Steam Link, the Frame puts the PC's menus in your real room, so the game turns back to normal while the dashboard is open too.
+
+I've tried it on my Steam Frame on its own, and on the Frame streaming to my PC over Steam Link, with room view in a game both ways. I haven't tried Virtual Desktop, Quest Link or ALVR. Those set the headset up before the add-on starts, so I expect the picture to swing when you lie down there. A Quest streaming over Steam Link might be fine, but I haven't tried one.
+
+Still a work in progress: on a Frame on its own, with no game running, opening room view while you're lying down warps the top of the picture and doesn't show your room. In a game it works as above, so for now open room view from inside a game.
+
 ## Bindings
 
 I never got on with Steam's binding screen, so there's a simpler one here. With a game running, the **Bindings** tab opens on your own controllers with every button flashing, and asks which one you want to change. Point at it on the picture and tap, then tap the job you'd like it to have on another button. The two buttons swap, and it works in the game straight away.

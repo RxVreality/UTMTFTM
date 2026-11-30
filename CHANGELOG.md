@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.5
+
+New:
+
+- Lying down, on its own **Lie down** tab, for playing on your back: lie down, recenter, and your view and controllers turn so the game is the right way up. The [README](README.md#lying-down) says how to use it. I've tried it on a Steam Frame on its own and streaming to my PC over Steam Link. Not sorted yet: on a Frame with no game running, room view while lying down is warped, so open room view from a game for now.
+
 ## 0.6.4
 
 New:

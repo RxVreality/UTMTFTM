@@ -98,7 +98,7 @@ static void shotRecorded(const RecordedModel& m, const std::string& path) {
   noOverlap(b, path);
 }
 
-// The same page with a newer version on its bottom line (picked 14 November): the Update button lands on nothing.
+// The same page with a newer version on its bottom line (my pick, 14 November): the Update button lands on nothing.
 template <class Model, class Shoot>
 static void withUpdate(const Model& m, Shoot shoot, const std::string& path) {
   setUpdateNote({UpdateNote::Needed, "0.10.12"});
@@ -182,7 +182,7 @@ static void testFixture(const std::string& work, const std::string& out) {
   }
 
   // Budget Cuts 2 binds X and Y on a Quest's right hand, which has no X or Y. SteamVR keeps those on the Frame's right X and
-  // Y, as well as what they act as. Seen on a test Frame, 11 November: right X lost Inventory.
+  // Y, as well as what they act as. Seen on my Frame, 11 November: right X lost Inventory.
   {
     Json::Value from;
     Json::CharReaderBuilder b;
@@ -1022,7 +1022,7 @@ static void testRecorded(const std::string& work, const std::string& out) {
   page.fillInputTable(t);
   check(t.macros == 0, "and the driver stops doing it");
 
-  // ---- What was found on a real Frame, 7 November.
+  // ---- What I found on a real Frame, 7 November.
   // The Frame's raw hand sensor reports like a stick pushed for as long as you're holding on. It isn't a control, and no game can bind it.
   // A firm grip from before it started isn't a step either, and neither of them stops it finishing.
   page.recordedClick("macro_record");
@@ -1345,7 +1345,7 @@ static void testRecorded(const std::string& work, const std::string& out) {
   }
 }
 
-// Steam Link runs the dashboard from the headset, and the PC hears nothing from the buttons while it's open (a test PC,
+// Steam Link runs the dashboard from the headset, and the PC hears nothing from the buttons while it's open (my PC,
 // 8 November: 922,870 reports in five takes, every one of them 0). So there it records with the dashboard shut.
 static void testRecordShut(const std::string& work, const std::string& out) {
   const std::string steamvr = work + "/shut-steamvr", config = work + "/shut-config", data = work + "/shut-data";
@@ -1900,7 +1900,7 @@ static void testReal(const std::string& work, const std::string& out) {
     shotGuide(page.guideModel(DashPage::Combos, "", "", 0.5), out + "/game_" + g.file + "_guide_combo_1.png");
     page.guideClick(DashPage::Combos, "guide_combo_back");
     if (std::string(g.file) == "nms") {
-      // The rest of each walkthrough on No Man's Sky, to look at. Everything's undone again after.
+      // The rest of each walkthrough on No Man's Sky, for me to look at. Everything's undone again after.
       page.setHookState(true, true);
       page.setHookFeatures(fhlive::kFeatureLinks | fhlive::kFeatureWays);
       page.guideClick(DashPage::Bindings, "g:right/input/a");
@@ -2061,7 +2061,7 @@ static Json::Value parse(const std::string& text) {
 }
 
 // One part of a control with a job of its own: a stick pushed one way, its press, a touch. MMeNDtal asked for a button
-// that pushes a stick (8 November), and two ways of naming the directions (9 November).
+// that pushes a stick (8 November). The directions can be named two ways.
 static void testParts(const std::string& work, const std::string& out) {
   const std::string steamvr = work + "/parts/steamvr", config = work + "/parts/config", data = work + "/parts/data";
   fixture::writeSteamVR(steamvr, config, work + "/parts/games");
@@ -2237,7 +2237,7 @@ static void testParts(const std::string& work, const std::string& out) {
   check(actionOf(m.yours, "y:right/input/thumbstick") == "East: Secondary", "the stick's row says it: " + actionOf(m.yours, "y:right/input/thumbstick"));
   shot(m, out + "/parts_saved.png");
 
-  // The switch: the same, named as axes. It's kept.
+  // My switch: the same, named as axes. It's kept.
   page.click("y:right/input/thumbstick");
   page.click("bind_dirs_axes");
   m = page.model("", "");

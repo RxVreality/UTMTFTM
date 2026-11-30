@@ -245,7 +245,7 @@ int main(int, char** argv) {
   }
 
   {
-    // A check that couldn't reach GitHub tries again soon, because a Frame starts UTMTFTM before its Wi-Fi is back (seen on a test Frame,
+    // A check that couldn't reach GitHub tries again soon, because a Frame starts UTMTFTM before its Wi-Fi is back (mine,
     // 14 November), then every six hours again once one gets through. Each tick waits for the check it started to finish.
     Updater u(work.u8string());
     int asked = 0;
