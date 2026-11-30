@@ -87,7 +87,7 @@ static void testHandSkin() {
 }
 
 // How long one frame of the bubble takes to draw, the way the program draws it while a hand's being placed: the two dots,
-// the tether and the glass sphere, for both eyes. J4, 14 November: with a 30 cm limit his log said 43.6 ms a frame with
+// the tether and the glass sphere, for both eyes. 14 November: with a 30 cm limit my log said 43.6 ms a frame with
 // the upload, and placing lagged badly. Time is the drawing alone, no upload.
 static void timeBubble() {
   GhostRenderer g{432, 432};

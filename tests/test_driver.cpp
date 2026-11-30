@@ -23,6 +23,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <limits>
 #include <map>
 #include <mutex>
 #include <random>
@@ -31,17 +32,71 @@
 #include <vector>
 
 #include "decaf.h"
+#include "driver/vrpaths.h"
 #include "live.h"
+#include "vrlinkdash.h"
 
 static int fails = 0, checks = 0;
 #define CHECK(c, ...) do { ++checks; if (!(c)) { ++fails; printf("FAIL %s:%d  %s  ", __FILE__, __LINE__, #c); printf(__VA_ARGS__); printf("\n"); } } while (0)
+
+// A streaming headset's part that takes finished frames (Steam Link's), in both versions SteamVR uses. It keeps the last
+// layer it was handed, the way the headset's driver would send it on.
+// IVRDriverDirectModeComponent_009, as SteamVR 2.15's header has it: 008's calls in the same order, each eye 4 bytes longer.
+struct EyeV9 {
+  vr::IVRDriverDirectModeComponent::SubmitLayerPerEye_t e;
+  float predictedSecs;
+};
+class FramesV9 {
+ public:
+  virtual void CreateSwapTextureSet(uint32_t, const void*, void*) {}
+  virtual void DestroySwapTextureSet(vr::SharedTextureHandle_t) {}
+  virtual void DestroyAllSwapTextureSets(uint32_t) {}
+  virtual void GetNextSwapTextureSetIndex(vr::SharedTextureHandle_t[2], uint32_t (*)[2]) {}
+  virtual void SubmitLayer(const EyeV9 (&eyes)[2]) { memcpy(got, eyes, sizeof got); ++layers; }
+  virtual void Present(vr::SharedTextureHandle_t) {}
+  virtual void PostPresent(const void*) {}
+  virtual void GetFrameTiming(void*) {}
+  EyeV9 got[2];
+  int layers = 0;
+};
+struct FramesV8 : vr::IVRDriverDirectModeComponent {
+  void SubmitLayer(const SubmitLayerPerEye_t (&eyes)[2]) override { memcpy(got, eyes, sizeof got); ++layers; }
+  SubmitLayerPerEye_t got[2];
+  int layers = 0;
+};
+// A device driver's device: all it does here is hand out its frame part.
+struct FakeHeadset : vr::ITrackedDeviceServerDriver {
+  void* part = nullptr;
+  const char* version = "";
+  vr::EVRInitError Activate(uint32_t) override { return vr::VRInitError_None; }
+  void Deactivate() override {}
+  void EnterStandby() override {}
+  void* GetComponent(const char* n) override { return !strcmp(n, version) ? part : nullptr; }
+  void DebugRequest(const char*, char* b, uint32_t s) override { if (s) b[0] = 0; }
+  vr::DriverPose_t GetPose() override { return vr::DriverPose_t{}; }
+};
+struct FakeController : FakeHeadset {  // a class of its own, so a vtable of its own
+  void EnterStandby() override {}
+};
 
 struct FakeHost : vr::IVRServerDriverHost {
   uint32_t which = 0, size = 0;
   int calls = 0;
   unsigned char last[512] = {0};
   vr::IVRServerDriverHost* passOnTo = nullptr;  // acts like an older interface handing the pose to a newer, hooked one
-  bool TrackedDeviceAdded(const char*, vr::ETrackedDeviceClass, vr::ITrackedDeviceServerDriver*) override { return false; }
+  // What vrserver does with a new device: starts it, then asks for the part that takes finished frames, newest version first.
+  void* frames = nullptr;
+  std::string framesVersion;
+  bool TrackedDeviceAdded(const char*, vr::ETrackedDeviceClass, vr::ITrackedDeviceServerDriver* d) override {
+    vr::ITrackedDeviceServerDriver* volatile dev = d;
+    dev->Activate(0);
+    frames = nullptr;
+    framesVersion.clear();
+    for (const char* v : {"IVRDriverDirectModeComponent_009", "IVRDriverDirectModeComponent_008"}) {
+      if ((frames = dev->GetComponent(v))) { framesVersion = v; break; }
+    }
+    return true;
+  }
   void TrackedDevicePoseUpdated(uint32_t w, const vr::DriverPose_t& p, uint32_t s) override {
     if (passOnTo) {
       vr::IVRServerDriverHost* to = passOnTo;
@@ -95,15 +150,53 @@ struct FakeProperties : vr::IVRProperties {
   vr::PropertyContainerHandle_t TrackedDeviceToPropertyContainer(vr::TrackedDeviceIndex_t i) override { return 1000 + i; }
 };
 
+// SteamVR's path properties (src/driver/vrpaths.h): strings by path, as Steam Link leaves the Frame's dashboard state.
+struct FakePaths : fhpaths::IPaths {
+  std::map<std::string, fhpaths::PathHandle> handles;
+  std::map<fhpaths::PathHandle, std::string> text;
+  int reads = 0;
+  vr::ETrackedPropertyError ReadPathBatch(vr::PropertyContainerHandle_t root, fhpaths::PathRead* b, uint32_t n) override {
+    for (uint32_t i = 0; i < n; ++i) {
+      ++reads;
+      auto it = text.find(b[i].path);
+      if (root != fhpaths::kGlobalRoot) { b[i].error = vr::TrackedProp_InvalidDevice; b[i].requiredSize = 0; continue; }  // as the real one does root 0
+      if (it == text.end()) { b[i].error = vr::TrackedProp_UnknownProperty; b[i].requiredSize = 0; continue; }
+      b[i].tag = vr::k_unStringPropertyTag;
+      b[i].requiredSize = uint32_t(it->second.size() + 1);
+      if (b[i].requiredSize > b[i].bufferSize) { b[i].error = vr::TrackedProp_BufferTooSmall; continue; }
+      memcpy(b[i].buffer, it->second.c_str(), b[i].requiredSize);
+      b[i].error = vr::TrackedProp_Success;
+    }
+    return vr::TrackedProp_Success;
+  }
+  vr::ETrackedPropertyError WritePathBatch(vr::PropertyContainerHandle_t, fhpaths::PathWrite* b, uint32_t n) override {
+    for (uint32_t i = 0; i < n; ++i) { text[b[i].path] = static_cast<const char*>(b[i].buffer); b[i].error = b[i].setError = vr::TrackedProp_Success; }
+    return vr::TrackedProp_Success;
+  }
+  vr::ETrackedPropertyError StringToHandle(fhpaths::PathHandle* h, const char* path) override {
+    auto it = handles.find(path);
+    *h = it != handles.end() ? it->second : (handles[path] = handles.size() + 100);
+    return vr::TrackedProp_Success;
+  }
+  vr::ETrackedPropertyError HandleToString(fhpaths::PathHandle, char*, uint32_t, uint32_t*) override { return vr::TrackedProp_Success; }
+  void set(const char* path, const char* value) {
+    fhpaths::PathHandle h = 0;
+    StringToHandle(&h, path);
+    if (value) text[h] = value; else text.erase(h);
+  }
+};
+
 struct FakeContext : vr::IVRDriverContext {
   void* host = nullptr;
   void* input = nullptr;
   FakeProperties properties;
+  FakePaths paths;
   void* GetGenericInterface(const char* v, vr::EVRInitError* e) override {
     if (e) *e = vr::VRInitError_None;
     if (!strcmp(v, "IVRServerDriverHost_006")) return host;
     if (!strcmp(v, "IVRDriverInput_005") && input) return input;
     if (!strcmp(v, vr::IVRProperties_Version)) return &properties;
+    if (!strcmp(v, fhpaths::kVersion)) return &paths;
     if (!strncmp(v, "IVRServerDriverHost_", 20) || !strncmp(v, "IVRDriverInput_", 15)) {  // older versions, which this PC's drivers don't need here
       if (e) *e = vr::VRInitError_Init_InvalidInterface;
       return nullptr;
@@ -146,6 +239,39 @@ static Rigid devicePose(const vr::DriverPose_t& p) {
   Rigid d{fromHmd(p.qRotation), {p.vecPosition[0], p.vecPosition[1], p.vecPosition[2]}};
   Rigid h{fromHmd(p.qDriverFromHeadRotation), {p.vecDriverFromHeadTranslation[0], p.vecDriverFromHeadTranslation[1], p.vecDriverFromHeadTranslation[2]}};
   return compose(compose(w, d), h);
+}
+[[maybe_unused]] static vr::HmdMatrix34_t matrixOf(Rigid r) {  // the frame checks are Windows only
+  const double w = r.q.w, x = r.q.x, y = r.q.y, z = r.q.z;
+  const double R[3][3] = {{1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)},
+                          {2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)},
+                          {2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)}};
+  const double t[3] = {r.t.x, r.t.y, r.t.z};
+  vr::HmdMatrix34_t m;
+  for (int i = 0; i < 3; ++i) {
+    for (int j = 0; j < 3; ++j) m.m[i][j] = float(R[i][j]);
+    m.m[i][3] = float(t[i]);
+  }
+  return m;
+}
+[[maybe_unused]] static Rigid rigidOf(const vr::HmdMatrix34_t& M) {
+  auto m = [&](int i, int j) { return double(M.m[i][j]); };
+  const double tr = m(0, 0) + m(1, 1) + m(2, 2);
+  Q q;
+  if (tr > 0) {
+    const double s = std::sqrt(tr + 1) * 2;
+    q = {0.25 * s, (m(2, 1) - m(1, 2)) / s, (m(0, 2) - m(2, 0)) / s, (m(1, 0) - m(0, 1)) / s};
+  } else if (m(0, 0) > m(1, 1) && m(0, 0) > m(2, 2)) {
+    const double s = std::sqrt(1 + m(0, 0) - m(1, 1) - m(2, 2)) * 2;
+    q = {(m(2, 1) - m(1, 2)) / s, 0.25 * s, (m(0, 1) + m(1, 0)) / s, (m(0, 2) + m(2, 0)) / s};
+  } else if (m(1, 1) > m(2, 2)) {
+    const double s = std::sqrt(1 + m(1, 1) - m(0, 0) - m(2, 2)) * 2;
+    q = {(m(0, 2) - m(2, 0)) / s, (m(0, 1) + m(1, 0)) / s, 0.25 * s, (m(1, 2) + m(2, 1)) / s};
+  } else {
+    const double s = std::sqrt(1 + m(2, 2) - m(0, 0) - m(1, 1)) * 2;
+    q = {(m(1, 0) - m(0, 1)) / s, (m(0, 2) + m(2, 0)) / s, (m(1, 2) + m(2, 1)) / s, 0.25 * s};
+  }
+  const double n = std::sqrt(q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z);
+  return {{q.w / n, q.x / n, q.y / n, q.z / n}, {m(0, 3), m(1, 3), m(2, 3)}};
 }
 static bool same(Rigid a, Rigid b, double eps = 1e-5) {
   double s = a.q.w * b.q.w + a.q.x * b.q.x + a.q.y * b.q.y + a.q.z * b.q.z;
@@ -298,6 +424,24 @@ int main() {
   vr::IVRServerDriverHost* volatile api = &host;
   void* volatile* vtable = *reinterpret_cast<void* volatile**>(&host);
   void* originalSlot = vtable[1];
+  void* const originalAddedSlot = vtable[0];
+  // A streaming headset (Steam Link's, 009) and an older one (008), and a controller. Here so they outlive Cleanup's checks.
+  FramesV9 frames9;
+  FramesV8 frames8;
+  FakeHeadset headset9, headset8;
+  headset9.part = &frames9;
+  headset9.version = "IVRDriverDirectModeComponent_009";
+  headset8.part = &frames8;
+  headset8.version = "IVRDriverDirectModeComponent_008";
+  FakeController pad;
+  void* volatile* headsetVt = *reinterpret_cast<void* volatile**>(&headset9);
+  void* volatile* padVt = *reinterpret_cast<void* volatile**>(&pad);
+  void* volatile* frames9Vt = *reinterpret_cast<void* volatile**>(&frames9);
+  void* volatile* frames8Vt = *reinterpret_cast<void* volatile**>(&frames8);
+  void* const originalGetComponent = headsetVt[3];
+  void* const originalPadGetComponent = padVt[3];
+  void* const originalSubmit9 = frames9Vt[4];
+  void* const originalSubmit8 = frames8Vt[4];
 #ifndef _WIN32
   const std::string protectionBefore = protectionOf(const_cast<void**>(&vtable[1]));
   CHECK(protectionBefore.size() > 1 && protectionBefore[1] == '-', "the test needs a read-only vtable to mean anything (got '%s')", protectionBefore.c_str());
@@ -508,7 +652,7 @@ int main() {
   }
   ch.wantTrue.store(0);
 
-  // H2. Placing with the driver moving the held hand itself (J4, 14 November: over Virtual Desktop the overlay could only
+  // H2. Placing with the driver moving the held hand itself (14 November: over Virtual Desktop the overlay could only
   // send a new offset about 18 times a second, and placing lagged badly). Here the overlay sends nothing at all while the
   // hand's held: the game's grip has to stay on the grabbing hand anyway, the grab mustn't make it jump, and letting go has
   // to leave it exactly where the driver had it.
@@ -833,6 +977,398 @@ int main() {
     setDecaf(off, off);
   }
 
+  // ---------------------------------------------------------------- lying down
+  // Every device, the headset included, turned with the world: world' = turn * world, nothing else in the pose touched.
+  {
+    fhlive::LieChannel& lc = shm->lie;
+    CHECK(lc.magic.load() == fhlive::kLieMagic, "the overlay needs to be able to see the driver can turn the world");
+    CHECK(lc.on == 0, "the driver starts with nothing turned, whatever an overlay that's gone left in the file");
+    using C = std::chrono::steady_clock;
+    auto setLie = [&](uint32_t on, Rigid t) {
+      fhlive::seqWriteBegin(lc.seq);
+      lc.on = on;
+      lc.pos[0] = float(t.t.x); lc.pos[1] = float(t.t.y); lc.pos[2] = float(t.t.z);
+      lc.rot[0] = float(t.q.x); lc.rot[1] = float(t.q.y); lc.rot[2] = float(t.q.z); lc.rot[3] = float(t.q.w);
+      fhlive::seqWriteEnd(lc.seq);
+    };
+    auto beat = [&]() { lc.beat.fetch_add(1); };
+    auto reportedHead = [&](Rigid& h) {
+      const uint32_t s0 = lc.headSeq.load();
+      if (s0 == 0 || (s0 & 1)) return false;
+      h = {{lc.headRot[3], lc.headRot[0], lc.headRot[1], lc.headRot[2]}, {lc.headPos[0], lc.headPos[1], lc.headPos[2]}};
+      return lc.headSeq.load() == s0;
+    };
+    // Everything but the world-from-driver part is exactly as the device's driver said.
+    auto restSame = [](const vr::DriverPose_t& a, const vr::DriverPose_t& b) {
+      vr::DriverPose_t x = a, y = b;
+      x.qWorldFromDriverRotation = y.qWorldFromDriverRotation;
+      for (int i = 0; i < 3; ++i) x.vecWorldFromDriverTranslation[i] = y.vecWorldFromDriverTranslation[i];
+      return !memcmp(&x, &y, sizeof x);
+    };
+    // Lying on your back: the world turned about 85 degrees, as for a head looking near enough straight up.
+    const Rigid turn{axisTurn(1, 0.15, -0.2, 85), {0.3, 1.1, -0.4}};
+    publish(ch, 3, 4, kNone, kNone);
+
+    // Off: every device, the headset too, goes through untouched.
+    setLie(0, turn);
+    beat();
+    for (uint32_t dev : {0u, 3u, 4u, 5u}) {
+      p = randPose();
+      api->TrackedDevicePoseUpdated(dev, p, sizeof p);
+      CHECK(!memcmp(host.last, &p, sizeof p), "lying down off: device %u's pose goes through untouched", dev);
+    }
+    Rigid head;
+    p = randPose();
+    api->TrackedDevicePoseUpdated(0, p, sizeof p);
+    // 0.05 degrees, as for the hands: the file holds floats, and gapDegrees can't see finer than that through them.
+    CHECK(reportedHead(head) && gapMetres(head, devicePose(p)) < 1e-5 && gapDegrees(head, devicePose(p)) < 0.05,
+          "the headset is reported to the overlay as tracked, even switched off");
+
+    // On: every device turned, the headset first among them, and the rest of each pose left alone.
+    setLie(1, turn);
+    beat();
+    const uint64_t turned0 = lc.turned.load();
+    for (uint32_t dev : {0u, 3u, 4u, 9u}) {
+      p = randPose();
+      api->TrackedDevicePoseUpdated(dev, p, sizeof p);
+      const vr::DriverPose_t o = host.pose();
+      const Rigid want = compose(turn, devicePose(p)), got = devicePose(o);
+      CHECK(gapMetres(got, want) < 1e-5 && gapDegrees(got, want) < 0.05, "on: device %u is turned with the world (%.6f m, %.5f deg off)", dev,
+            gapMetres(got, want), gapDegrees(got, want));
+      CHECK(restSame(o, p), "on: only device %u's world-from-driver changes: position, speeds and the rest are the driver's own", dev);
+    }
+    CHECK(lc.turned.load() == turned0 + 4, "every turned pose is counted, so the overlay can see it's working");
+    // The headset is reported as tracked, before the turn, so the overlay still sees how you're really lying.
+    p = randPose();
+    api->TrackedDevicePoseUpdated(0, p, sizeof p);
+    CHECK(reportedHead(head) && gapMetres(head, devicePose(p)) < 1e-5 && gapDegrees(head, devicePose(p)) < 0.05, "turned: the headset is reported before the turn");
+    CHECK(gapDegrees(devicePose(host.pose()), devicePose(p)) > 80, "while SteamVR gets it turned");
+
+    // A driver that leaves its world rotation all zeros, the way SteamVR's null headset does: SteamVR reads that as no rotation,
+    // so the turn must come out whole, not wiped out by multiplying with zero.
+    {
+      p = randPose();
+      p.qWorldFromDriverRotation = {0, 0, 0, 0};
+      p.qDriverFromHeadRotation = {0, 0, 0, 0};
+      p.qRotation = {0, 0, 0, 0};  // the null headset's own rotation is all zeros too
+      api->TrackedDevicePoseUpdated(0, p, sizeof p);
+      vr::DriverPose_t asSteamVrReadsIt = p;
+      asSteamVrReadsIt.qWorldFromDriverRotation = {1, 0, 0, 0};
+      asSteamVrReadsIt.qDriverFromHeadRotation = {1, 0, 0, 0};
+      asSteamVrReadsIt.qRotation = {1, 0, 0, 0};
+      CHECK(fromHmd(host.pose().qRotation).w == 1 && fromHmd(host.pose().qDriverFromHeadRotation).w == 1,
+            "turned, an all-zero rotation goes on as none, so SteamVR can't multiply the turn away with it");
+      vr::DriverPose_t o = host.pose();
+      if (o.qDriverFromHeadRotation.w == 0 && o.qDriverFromHeadRotation.x == 0 && o.qDriverFromHeadRotation.y == 0 && o.qDriverFromHeadRotation.z == 0)
+        o.qDriverFromHeadRotation = {1, 0, 0, 0};  // passed on as it came: SteamVR reads it as none
+      const Rigid want = compose(turn, devicePose(asSteamVrReadsIt)), got = devicePose(o);
+      CHECK(gapMetres(got, want) < 1e-5 && gapDegrees(got, want) < 0.05, "an all-zero world rotation is no rotation: the turn comes out whole (%.6f m, %.4f deg off)",
+            gapMetres(got, want), gapDegrees(got, want));
+      CHECK(reportedHead(head) && gapMetres(head, devicePose(asSteamVrReadsIt)) < 1e-5 && gapDegrees(head, devicePose(asSteamVrReadsIt)) < 0.05,
+            "and the headset is reported the way SteamVR reads it");
+      const fhlive::DeviceOffset off = randOffset();
+      publish(ch, 3, 4, off, kNone);
+      p.qWorldFromDriverRotation = {0, 0, 0, 0};
+      api->TrackedDevicePoseUpdated(3, p, sizeof p);
+      const Rigid wantHand = compose(compose(turn, devicePose(asSteamVrReadsIt)), asRigid(off)), gotHand = devicePose(host.pose());
+      CHECK(gapMetres(gotHand, wantHand) < 1e-5 && gapDegrees(gotHand, wantHand) < 0.05, "and a hand's offset keeps its turn too (%.6f m, %.4f deg off)",
+            gapMetres(gotHand, wantHand), gapDegrees(gotHand, wantHand));
+      publish(ch, 3, 4, kNone, kNone);
+    }
+
+    // A hand with an offset gets both: the world turned, then the offset in the hand's own frame.
+    {
+      const fhlive::DeviceOffset o = randOffset();
+      publish(ch, 3, 4, o, kNone);
+      p = randPose();
+      api->TrackedDevicePoseUpdated(3, p, sizeof p);
+      const Rigid want = compose(compose(turn, devicePose(p)), asRigid(o)), got = devicePose(host.pose());
+      CHECK(gapMetres(got, want) < 1e-5 && gapDegrees(got, want) < 0.05, "a hand's offset and the turn together (%.6f m, %.5f deg off)", gapMetres(got, want),
+            gapDegrees(got, want));
+      publish(ch, 3, 4, kNone, kNone);
+    }
+
+    // Nonsense in the file never turns anything, and never makes a broken pose.
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const Rigid broken[] = {{{nan, 0, 0, 0}, {0, 0, 0}}, {{2, 0, 0, 0}, {0, 0, 0}}, {{1, 0, 0, 0}, {1e9, 0, 0}}, {{1, 0, 0, 0}, {nan, 0, 0}}, {{0, 0, 0, 0}, {0, 0, 0}}};
+    for (const Rigid& b : broken) {
+      setLie(1, b);
+      beat();
+      p = randPose();
+      api->TrackedDevicePoseUpdated(0, p, sizeof p);
+      CHECK(!memcmp(host.last, &p, sizeof p), "a broken turn in the file leaves the headset alone");
+    }
+    {
+      fhlive::seqWriteBegin(lc.seq);
+      lc.on = 7;  // not 1: an older or broken file
+      fhlive::seqWriteEnd(lc.seq);
+      p = randPose();
+      api->TrackedDevicePoseUpdated(0, p, sizeof p);
+      CHECK(!memcmp(host.last, &p, sizeof p), "on has to be exactly 1");
+    }
+
+    // The overlay gone: its beat stops, and a few seconds later so does the turn. Back, and it turns again.
+    setLie(1, turn);
+    beat();
+    p = randPose();
+    api->TrackedDevicePoseUpdated(0, p, sizeof p);
+    CHECK(memcmp(host.last, &p, sizeof p) != 0, "turning while the overlay's beat moves");
+    const auto stopped = C::now();
+    std::this_thread::sleep_for(std::chrono::milliseconds(int(fhlive::kLieBeatSecs * 1000) - 1500));
+    p = randPose();
+    api->TrackedDevicePoseUpdated(0, p, sizeof p);
+    CHECK(memcmp(host.last, &p, sizeof p) != 0, "still turning %.1f s after the last beat", std::chrono::duration<double>(C::now() - stopped).count());
+    std::this_thread::sleep_for(std::chrono::milliseconds(1800));
+    p = randPose();
+    api->TrackedDevicePoseUpdated(0, p, sizeof p);
+    CHECK(!memcmp(host.last, &p, sizeof p), "no beat for %.1f s: the overlay's gone, so the headset goes through untouched",
+          std::chrono::duration<double>(C::now() - stopped).count());
+    beat();
+    p = randPose();
+    api->TrackedDevicePoseUpdated(0, p, sizeof p);
+    CHECK(memcmp(host.last, &p, sizeof p) != 0, "the beat back: turning again");
+
+    // A streaming headset's own late shift of the picture (Steam Link). SteamVR hands the headset's driver each frame with the
+    // head pose it was drawn for, turn and all; the headset shifts the picture by how far that is from where it really is. So
+    // the turn has to come back out of that pose on its way, or the picture swings 85 degrees off into black (the Frame
+    // over Steam Link on Windows, 29 November). Windows only: the Frame's own SteamVR draws straight to its screen.
+#ifdef _WIN32
+    {
+      using Eye8 = vr::IVRDriverDirectModeComponent::SubmitLayerPerEye_t;
+      FramesV9* volatile f9 = &frames9;
+      FramesV8* volatile f8 = &frames8;
+      // Two eyes as SteamVR fills them: textures, bounds and projection all their own, and the pose the frame was drawn for.
+      auto fill = [](Eye8& e, int eye, Rigid drawnAt) {
+        e.hTexture = 1000 + eye;
+        e.hDepthTexture = 2000 + eye;
+        e.bounds = {0.1f * eye, 0.2f, 0.9f, 0.8f};
+        for (int i = 0; i < 4; ++i)
+          for (int j = 0; j < 4; ++j) e.mProjection.m[i][j] = float(i * 4 + j + eye);
+        e.mHmdPose = matrixOf(drawnAt);
+      };
+      auto frame9 = [&](Rigid drawnAt, EyeV9 (&eyes)[2]) {
+        memset(eyes, 0x5A, sizeof(EyeV9) * 2);
+        for (int e = 0; e < 2; ++e) { fill(eyes[e].e, e, drawnAt); eyes[e].predictedSecs = 0.031f + e; }
+      };
+      // Everything in what the headset got but the pose is exactly what SteamVR sent.
+      auto restSame9 = [&](const EyeV9 (&sent)[2]) {
+        EyeV9 a[2], b[2];
+        memcpy(a, sent, sizeof a);
+        memcpy(b, frames9.got, sizeof b);
+        for (int e = 0; e < 2; ++e) { memset(&a[e].e.mHmdPose, 0, sizeof(vr::HmdMatrix34_t)); memset(&b[e].e.mHmdPose, 0, sizeof(vr::HmdMatrix34_t)); }
+        return !memcmp(a, b, sizeof a);
+      };
+      auto headsetPose = [&](const vr::DriverPose_t& real) { api->TrackedDevicePoseUpdated(0, real, sizeof real); return devicePose(host.pose()); };
+      // The head moved a little between the pose SteamVR drew for and now: predicted ahead, as a streamed frame is.
+      const Rigid ahead{axisTurn(0.2, 1, 0.1, 3), {0.002, -0.001, 0.003}};
+
+      vr::ITrackedDeviceServerDriver* volatile padDriver = &pad;
+      CHECK(api->TrackedDeviceAdded("TESTPAD-0001", vr::TrackedDeviceClass_Controller, padDriver), "a controller is added as its driver asked");
+      CHECK(padVt[3] == originalPadGetComponent, "a controller's parts are left alone");
+      CHECK(vtable[0] != originalAddedSlot, "SteamVR adding a headset is watched");
+      CHECK(api->TrackedDeviceAdded("TESTHMD-0001", vr::TrackedDeviceClass_HMD, &headset9), "the headset is added as its driver asked");
+      CHECK(host.frames == &frames9 && host.framesVersion == "IVRDriverDirectModeComponent_009", "SteamVR gets the headset's frame part as it is");
+      CHECK(headsetVt[3] != originalGetComponent && frames9Vt[4] != originalSubmit9, "and that part's frames are watched");
+
+      // Off: frames go to the headset exactly as SteamVR sent them.
+      setLie(0, turn);
+      beat();
+      EyeV9 sent[2];
+      for (int i = 0; i < 50; ++i) {
+        p = randPose();
+        const Rigid seen = headsetPose(p);
+        frame9(compose(seen, ahead), sent);
+        f9->SubmitLayer(sent);
+        CHECK(!memcmp(frames9.got, sent, sizeof sent), "lying down off: frame %d reaches the headset untouched", i);
+      }
+
+      // On: the frame was drawn turned; the headset gets it drawn from where the head really was, moved on by as much as the
+      // head really moved, and nothing else in it changed.
+      setLie(1, turn);
+      beat();
+      const uint32_t fixed0 = lc.framesFixed.load();
+      double worstM = 0, worstDeg = 0, leastTurn = 360;
+      int restWrong = 0;
+      for (int i = 0; i < 2000; ++i) {
+        p = randPose();
+        const Rigid seen = headsetPose(p), real = devicePose(p);
+        frame9(compose(seen, ahead), sent);
+        f9->SubmitLayer(sent);
+        const Rigid want = compose(real, ahead);
+        for (int e = 0; e < 2; ++e) {
+          const Rigid got = rigidOf(frames9.got[e].e.mHmdPose);
+          worstM = std::max(worstM, gapMetres(got, want));
+          worstDeg = std::max(worstDeg, gapDegrees(got, want));
+        }
+        leastTurn = std::min(leastTurn, gapDegrees(compose(seen, ahead), want));
+        restWrong += !restSame9(sent);
+      }
+      CHECK(leastTurn > 80, "(SteamVR drew every frame turned, %.1f degrees or more from the real head)", leastTurn);
+      CHECK(worstM < 1e-4 && worstDeg < 0.05, "turned: the headset gets each frame's pose with the turn taken out, both eyes (worst %.6f m, %.4f deg off)", worstM, worstDeg);
+      CHECK(restWrong == 0, "and the textures, bounds, projection and prediction time are exactly SteamVR's (%d frames differ)", restWrong);
+      CHECK(lc.framesFixed.load() == fixed0 + 2000, "every fixed frame is counted (%u)", lc.framesFixed.load() - fixed0);
+
+      // A layer with no real pose in it (all zeros) is passed on as it came.
+      frame9(compose(headsetPose(randPose()), ahead), sent);
+      for (int e = 0; e < 2; ++e) memset(&sent[e].e.mHmdPose, 0, sizeof(vr::HmdMatrix34_t));
+      f9->SubmitLayer(sent);
+      CHECK(!memcmp(frames9.got, sent, sizeof sent), "a layer with no real pose is left alone");
+
+      // Switched off: frames SteamVR drew just before, still turned, are fixed; frames drawn after are left alone.
+      setLie(0, turn);
+      p = randPose();
+      Rigid seen = headsetPose(p);
+      const Rigid real = devicePose(p);
+      CHECK(same(seen, real), "(off: SteamVR sees the real head again)");
+      frame9(compose(compose(turn, real), ahead), sent);
+      f9->SubmitLayer(sent);
+      Rigid got = rigidOf(frames9.got[0].e.mHmdPose);
+      CHECK(gapMetres(got, compose(real, ahead)) < 1e-4 && gapDegrees(got, compose(real, ahead)) < 0.05,
+            "just switched off: a frame drawn turned, still on its way, gets the turn taken out (%.4f deg off)", gapDegrees(got, compose(real, ahead)));
+      frame9(compose(real, ahead), sent);
+      f9->SubmitLayer(sent);
+      CHECK(!memcmp(frames9.got, sent, sizeof sent), "just switched off: a frame drawn after is left alone");
+      // Half a second on, the old turn is gone for good: no frame drawn with it is still on its way.
+      std::this_thread::sleep_for(std::chrono::milliseconds(650));
+      seen = headsetPose(p);
+      frame9(compose(compose(turn, real), ahead), sent);
+      f9->SubmitLayer(sent);
+      CHECK(!memcmp(frames9.got, sent, sizeof sent), "off a while: nothing is taken out of any frame");
+
+      // Switched on: frames drawn just before, not turned, are left alone; frames drawn turned are fixed.
+      setLie(1, turn);
+      beat();
+      p = randPose();
+      seen = headsetPose(p);
+      frame9(compose(devicePose(p), ahead), sent);
+      f9->SubmitLayer(sent);
+      CHECK(!memcmp(frames9.got, sent, sizeof sent), "just switched on: a frame drawn before the turn is left alone");
+      frame9(compose(seen, ahead), sent);
+      f9->SubmitLayer(sent);
+      got = rigidOf(frames9.got[1].e.mHmdPose);
+      CHECK(gapDegrees(got, compose(devicePose(p), ahead)) < 0.05, "just switched on: a frame drawn turned is fixed");
+
+      // An older streaming driver, whose frame part is 008: each eye is shorter, and the second eye's pose is found all the same.
+      CHECK(api->TrackedDeviceAdded("OLDER-HMD", vr::TrackedDeviceClass_HMD, &headset8) && host.frames == &frames8 &&
+                host.framesVersion == "IVRDriverDirectModeComponent_008",
+            "an 008 headset: SteamVR gets its frame part as it is");
+      CHECK(frames8Vt[4] != originalSubmit8, "and its frames are watched too");
+      p = randPose();
+      seen = headsetPose(p);
+      Eye8 sent8[2];
+      memset(sent8, 0x5A, sizeof sent8);
+      for (int e = 0; e < 2; ++e) fill(sent8[e], e, compose(seen, ahead));
+      f8->SubmitLayer(sent8);
+      for (int e = 0; e < 2; ++e) {
+        got = rigidOf(frames8.got[e].mHmdPose);
+        CHECK(gapMetres(got, compose(devicePose(p), ahead)) < 1e-4 && gapDegrees(got, compose(devicePose(p), ahead)) < 0.05, "008: eye %d's pose has the turn taken out", e);
+        CHECK(frames8.got[e].hTexture == sent8[e].hTexture && !memcmp(&frames8.got[e].mProjection, &sent8[e].mProjection, sizeof sent8[e].mProjection),
+              "008: eye %d's texture and projection untouched", e);
+      }
+
+      // What it adds to each frame, turned. A frame is a few layers, 90 to 144 times a second.
+      {
+        const int N = 200000;
+        frame9(compose(seen, ahead), sent);
+        auto t0 = C::now();
+        for (int i = 0; i < N; ++i) f9->SubmitLayer(sent);
+        const double ns = std::chrono::duration<double, std::nano>(C::now() - t0).count() / N;
+        printf("Lying down, streamed: %.0f ns a layer to take the turn out of its pose\n", ns);
+        CHECK(ns < 5000, "fixing a frame has become expensive (%.0f ns a layer)", ns);
+      }
+
+      // lie-test3 over Steam Link (29 November): the PC's dashboard panel came out above my head, upside down. A Steam
+      // Frame keeps the dashboard and has the PC draw its panels where the Frame says, in the real room. So while the
+      // Frame's dashboard is open nothing's turned, and the driver learns that from the path property Steam Link keeps it in.
+      {
+        FakePaths& paths = ctx.paths;
+        const char* const at = fh::vrlinkdash::kStatePath;
+        auto tick = [&] { std::this_thread::sleep_for(std::chrono::milliseconds(60)); provider->RunFrame(); };
+        auto handTurned = [&] {
+          p = randPose();
+          api->TrackedDevicePoseUpdated(3, p, sizeof p);
+          return gapDegrees(devicePose(host.pose()), devicePose(p)) > 80;
+        };
+        setLie(1, turn);
+        beat();
+        paths.set(at, nullptr);
+        tick();
+        CHECK(handTurned() && lc.remoteDash.load() == 0, "no Frame streaming, nothing at that path: turned as before");
+        const int reads0 = paths.reads;
+        paths.set(at, "OAE=");
+        tick();
+        beat();
+        CHECK(paths.reads > reads0, "the driver reads the Frame's dashboard state on SteamVR's own loop");
+        CHECK(lc.remoteDash.load() == 1, "lie-test3 over Steam Link: the Frame's dashboard is open, and the overlay is told");
+        CHECK(!handTurned(), "lie-test3 over Steam Link: nothing's turned while it's open, so the PC's panels land where the Frame put them");
+        p = randPose();
+        Rigid seen = headsetPose(p);
+        CHECK(gapDegrees(seen, devicePose(p)) < 0.05 && gapMetres(seen, devicePose(p)) < 1e-5, "the headset isn't turned either");
+        frame9(compose(seen, ahead), sent);
+        f9->SubmitLayer(sent);
+        CHECK(!memcmp(frames9.got, sent, sizeof sent), "a frame drawn with the dashboard open reaches the headset untouched");
+        paths.set(at, "OAI=");
+        tick();
+        CHECK(!handTurned() && lc.remoteDash.load() == 1, "dimmed behind a docked panel, which still shows: still upright");
+        paths.set(at, "");
+        tick();
+        beat();
+        CHECK(handTurned() && lc.remoteDash.load() == 0, "the Frame's dashboard shut: turned again");
+        p = randPose();
+        seen = headsetPose(p);
+        frame9(compose(seen, ahead), sent);
+        f9->SubmitLayer(sent);
+        CHECK(gapDegrees(rigidOf(frames9.got[0].e.mHmdPose), compose(devicePose(p), ahead)) < 0.05, "and frames get the turn taken out again");
+        paths.set(at, "not base64 at all!");
+        tick();
+        CHECK(handTurned() && lc.remoteDash.load() == 0, "something at that path that isn't the Frame's state: turned, as if shut");
+        paths.set(at, std::string(9000, 'O').c_str());
+        tick();
+        CHECK(handTurned(), "too long to read: turned, as if shut");
+        paths.set(at, "OAE=");
+        tick();
+        const int reads1 = paths.reads;
+        for (int i = 0; i < 200; ++i) provider->RunFrame();
+        CHECK(paths.reads - reads1 <= 1, "read at most every 50 ms, however often SteamVR runs the driver (%d reads)", paths.reads - reads1);
+        paths.set(at, nullptr);
+        tick();
+        CHECK(lc.remoteDash.load() == 0, "Steam Link gone: shut");
+      }
+      setLie(0, turn);
+    }
+#else
+    CHECK(vtable[0] == originalAddedSlot, "the Frame: SteamVR adding devices isn't watched, so it's just as I saw it working");
+    (void)padVt;
+    (void)originalPadGetComponent;
+#endif
+
+    // What it adds to each pose: on (and turning), and off.
+    {
+      const int N = 2000000;
+      p = randPose();
+      auto direct = [&](uint32_t which) { host.which = which; host.size = sizeof p; ++host.calls; memcpy(host.last, &p, sizeof p); };
+      setLie(1, turn);  // the streamed-frame checks above end switched off: on, so "turning" really turns
+      beat();
+      const uint64_t turnedBefore = lc.turned.load();
+      auto t0 = C::now();
+      for (int i = 0; i < N; ++i) direct(5);
+      auto t1 = C::now();
+      for (int i = 0; i < N; ++i) api->TrackedDevicePoseUpdated(5, p, sizeof p);
+      auto t2 = C::now();
+      CHECK(lc.turned.load() - turnedBefore == uint64_t(N), "the cost of turning was measured turning (%llu of %d poses turned)",
+            (unsigned long long)(lc.turned.load() - turnedBefore), N);
+      setLie(0, turn);
+      for (int i = 0; i < N; ++i) api->TrackedDevicePoseUpdated(5, p, sizeof p);
+      auto t3 = C::now();
+      auto ns = [&](C::time_point a, C::time_point b) { return std::chrono::duration<double, std::nano>(b - a).count() / N; };
+      const double on = ns(t1, t2) - ns(t0, t1), offCost = ns(t2, t3) - ns(t0, t1);
+      printf("Lying down cost per pose: %.0f ns turning, %.0f ns off. Every device at 1000 poses a second, 5 devices: %.4f%% of one CPU core\n", on, offCost,
+             5 * 1000 * on / 1e9 * 100);
+      CHECK(on < 2000, "lying down has become expensive (%.0f ns a pose)", on);
+    }
+    setLie(0, turn);
+  }
+
   // ---------------------------------------------------------------- buttons
   {
     fhlive::InputChannel& in = shm->input;
@@ -1023,7 +1559,7 @@ int main() {
     runFor(120);
     CHECK(heardNow().empty(), "and stays stopped");
     (void)startPlayed;
-    // J4, 7 November: B cancelled placing a hand, and the macro on B played anyway. Macros come back on as the placing ends, with B
+    // 7 November: B cancelled placing a hand, and the macro on B played anyway. Macros come back on as the placing ends, with B
     // still down, and a repeating one took that for being held. It has to be let go and pressed again, the same as any other.
     in.enabled.store(0);
     tick();
@@ -1142,7 +1678,7 @@ int main() {
     inputApi->UpdateBooleanComponent(H["L/input/b/touch"], false, 0);
     tick();
 
-    // ---- Links: a stick pushed one way, a press on its own, a whole layout, with no game restart (J4, 13 November).
+    // ---- Links: a stick pushed one way, a press on its own, a whole layout, with no game restart (13 November).
     CHECK((in.features.load() & fhlive::kFeatureLinks) && (in.features.load() & fhlive::kFeatureWays), "the overlay can see this driver does links and stick pushes");
     const auto link = [](fhlive::WireLink& l, int fromHand, const char* from, uint8_t fromPart, int toHand, const char* to, uint8_t toPart, float amount = 1.f) {
       l = fhlive::WireLink{};
@@ -1338,7 +1874,7 @@ int main() {
     CHECK(written == 2, "it logged the A and one trigger move, not the tiny wobble or the Steam button (%u)", written);
     const fhlive::InputEvent& first = in.events[cursorStart % fhlive::kEventRing];
     CHECK(first.seq.load() == cursorStart + 1 && first.hand == 1 && first.value == 1.f && !strcmp(first.name, "/input/a/click"), "an event says who and what");
-    // Steam Link says every button again about 360 times a second, changed or not, and on J4's PC that flood filled the ring
+    // Steam Link says every button again about 360 times a second, changed or not, and on my PC that flood filled the ring
     // before the overlay could read it. A change goes straight through, and a button that hasn't changed only now and then.
     {
       const uint32_t before = in.evWrite.load();
@@ -1438,11 +1974,11 @@ int main() {
     }
 
 #if !UTMTFTM_STICK_DRIFT
-    // J4, 16 November: no stick drift in the Steam Frame build, whose TMR sticks don't wear. The driver doesn't offer it, and
+    // 16 November: no stick drift in the Steam Frame build, whose TMR sticks don't wear. The driver doesn't offer it, and
     // a stick's reports reach the game exactly as they came.
-    CHECK(shm->drift.magic.load() != fhlive::kDriftMagic, "J4, 16 November: this build's driver doesn't offer stick drift");
+    CHECK(shm->drift.magic.load() != fhlive::kDriftMagic, "16 November: this build's driver doesn't offer stick drift");
 #else
-    // Stick drift (J4, 14 November): a worn left stick that rests up and to the left, 14% out. The driver fixes every report of
+    // Stick drift (14 November): a worn left stick that rests up and to the left, 14% out. The driver fixes every report of
     // it with the numbers the overlay sends (drift.h), so the game gets the middle when it's let go and all of a full push.
     {
       fhlive::DriftChannel& dc = shm->drift;
@@ -1511,11 +2047,11 @@ int main() {
       for (const auto& e : heardNow()) spiked = spiked || ((e.h == H["L/input/thumbstick/x"] || e.h == H["L/input/thumbstick/y"]) && e.v != 0.f);
       CHECK(!spiked, "a spike from a worn track that's gone the next report never reaches the game");
       CHECK(dc.spikes[0].load() >= 1, "and it's counted (%u)", dc.spikes[0].load());
-      // J4 Shakedown 2026-11-20: his real flicks. Pushed all the way down, a report lands up in the middle, x and y as two calls
+      // Shakedown 2026-11-20: my real flicks. Pushed all the way down, a report lands up in the middle, x and y as two calls
       // (Virtual Desktop), and the next is straight back. The second call shows it; the first, a little x, has already gone
       // out by then, and is taken back too. One that stays goes through by itself a moment later.
       {
-        CHECK(dc.flickMagic.load() == fhlive::kFlickMagic, "J4 Shakedown 2026-11-20: the overlay can see this driver holds flicks back");
+        CHECK(dc.flickMagic.load() == fhlive::kFlickMagic, "Shakedown 2026-11-20: the overlay can see this driver holds flicks back");
         fhlive::FlickSettings fset{};
         fset.on = 1;
         fset.big = 0.45f;
@@ -1547,7 +2083,7 @@ int main() {
         settle();
         bool leakedY = false;
         for (const auto& e : heardNow()) leakedY = leakedY || (e.h == H["L/input/thumbstick/y"] && std::fabs(e.v - beforeY) > 0.01f);
-        CHECK(beforeY < -0.8f && !leakedY, "J4 Shakedown 2026-11-20: a flick from a full push down up into the middle never reaches the game (%.3f held)", beforeY);
+        CHECK(beforeY < -0.8f && !leakedY, "Shakedown 2026-11-20: a flick from a full push down up into the middle never reaches the game (%.3f held)", beforeY);
         CHECK(std::fabs(heldX - beforeX) < 0.01f && std::fabs(heldY - beforeY) < 0.01f,
               "and the little x that went first is taken back the moment the y shows it's a flick (x %.3f, was %.3f)", heldX, beforeX);
         CHECK(dc.flicksHeld[0].load() > heldBefore, "and it's counted (%u)", dc.flicksHeld[0].load());
@@ -1651,6 +2187,8 @@ int main() {
   // M. Shutting down leaves SteamVR as it found it.
   provider->Cleanup();
   CHECK(vtable[1] == originalSlot, "the hook must come out on Cleanup");
+  CHECK(vtable[0] == originalAddedSlot && headsetVt[3] == originalGetComponent && frames9Vt[4] == originalSubmit9 && frames8Vt[4] == originalSubmit8,
+        "and the headset watching too: SteamVR's and the headset drivers' calls are their own again");
   CHECK(shm->decaf.magic.load() == 0, "and the overlay can see smoothing has gone with it");
   CHECK(shm->drift.magic.load() == 0 && shm->drift.flickMagic.load() == 0, "and stick drift fixing");
   for (int i = 0; i < 4; ++i) CHECK(inputVtable[i] == originalInputSlots[i], "button call %d must come out on Cleanup", i);

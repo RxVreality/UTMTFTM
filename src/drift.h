@@ -1,4 +1,4 @@
-// Stick drift: a worn stick that doesn't come back to the middle when you let go (J4, 14 November, for Quest controllers).
+// Stick drift: a worn stick that doesn't come back to the middle when you let go (14 November, for Quest controllers).
 // Pure maths, no VR calls. The driver runs fix() on every stick report (it has to stay cheap and never allocate); the overlay
 // runs the stick check through the rest of this, to work out the numbers it sends; the tests run both on made-up sticks.
 //
@@ -11,9 +11,9 @@
 //   - It no longer reaches the edge in some direction. A full push there is stretched to count as all the way (reach).
 //   - A worn track throws the odd spike: one report well out and straight back. From the middle, a jump like that is held
 //     back for 6 ms; a real push is still there after that, a spike isn't.
-//   - It flicks (J4's Quest 3 sticks, 18 November): the reading jumps, faster than a thumb can move, to another point and
+//   - It flicks (my Quest 3 sticks, 18 November): the reading jumps, faster than a thumb can move, to another point and
 //     straight back, like dust or a worn patch on the track. Where it jumps from changes from one go round to the next, so
-//     it's caught by what it looks like, not where (J4, 20 November: "proximity does not determine where an area jumps"; his
+//     it's caught by what it looks like, not where (20 November: "proximity does not determine where an area jumps"; my
 //     real check files, 0.6.4's start map caught half): away from the middle, a jump of half the stick or more that isn't a
 //     let-go or a push on further out is held at the last whole report until it's back, has stayed there, keeps going, or
 //     four reports have gone by (Flicks).
@@ -55,8 +55,8 @@ struct Flicks {
   float back = 0;    // back within this share of the jump (and 0.12 at least) of where it was: it was a flick
   uint32_t spare[2] = {};
 };
-// The numbers, from J4's three real check files of 20 November replayed through it (tests/data/j4-2026-11-20.txt, test_drift):
-// big flicks reaching the game, 16 of 31 with 0.6.4's first test build's start map, 4 with this; his good right stick's real
+// The numbers, from my three real check files of 20 November replayed through it (tests/data/shakedown-2026-11-20.txt, test_drift):
+// big flicks reaching the game, 16 of 31 with 0.6.4's first test build's start map, 4 with this; my good right stick's real
 // moves held up once, for one report, in all three checks (a model of 0.6.4's rule held them up 161 times).
 constexpr float kHoldBig = 0.45f, kHoldOut = 0.5f, kHoldMost = 4, kHoldStay = 0.15f, kHoldBack = 0.4f;
 inline Flicks holdFlicks() {
@@ -179,7 +179,7 @@ inline bool holdFlick(const Flicks& fl, State& s, float x, float y, float dead, 
       // A second new report (not the same one sent again) where the last one was: it stayed there, so it's real. One isn't
       // enough: a flick can last two reports.
     } else if (s.held >= int(fl.most) || now - s.holdT >= s.holdW) {
-      // Held long enough: the flicks in J4's real check files were all back within four reports.
+      // Held long enough: the flicks in my real check files were all back within four reports.
     } else {
       keep = true;
     }
@@ -198,7 +198,7 @@ inline bool holdFlick(const Flicks& fl, State& s, float x, float y, float dead, 
     const float bx = newReport ? s.gx : s.qx, by = newReport ? s.gy : s.qy;
     const float jx = x - bx, jy = y - by, j = len(jx, jy), rb = len(bx - mx, by - my), v = len(s.vx, s.vy);
     // On out the same way, within 25 degrees: a push. On round the edge the way it was already going: a fast roll. A let-go
-    // lands in the middle. None of those is ever held: a flick goes somewhere else, and on J4's sticks it went back the way
+    // lands in the middle. None of those is ever held: a flick goes somewhere else, and on my sticks it went back the way
     // they'd come, or right across into the middle.
     const bool further = r > rb && (x - mx) * (bx - mx) + (y - my) * (by - my) > 0.906f * r * rb;
     const bool onward = rb > 0.85f && r > 0.85f && v > 0.03f && jx * s.vx + jy * s.vy > 0.5f * j * v;
@@ -583,7 +583,7 @@ inline Findings analyse(const CheckData& d) {
   // Worn: two or more, or one big one. One slow roll passes a spot once, so one is all a check may see; a stick that isn't
   // worn never jumps a sixth of the way and straight back. A small one-off could be anything.
   f.flicky = f.flicks.size() >= 2 || (f.flicks.size() == 1 && f.flicks[0].size >= kFlickBig);
-  // Held back by what a flick looks like, wherever it happens: where they start moved from one check to the next on J4's
+  // Held back by what a flick looks like, wherever it happens: where they start moved from one check to the next on my
   // sticks (6, then 7, then 4 spots), so a map of them missed most.
   if (f.flicky) f.fl = holdFlicks();
 

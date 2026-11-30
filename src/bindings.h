@@ -274,7 +274,7 @@ class Page {
   std::map<std::string, std::vector<Combo>> combos;  // "<game>|<your controller_type>"
   // Buttons swapped on the guided page: "<game>|<your controller_type>" -> your control -> the one of yours it presses as.
   // The driver does these for that game every time, not the binding file, because many games tie a job to a hand: Titan Isles
-  // jumps on the right hand's bottom face button, and a left-hand button in a binding file only ever says left (J4, 13 Nov).
+  // jumps on the right hand's bottom face button, and a left-hand button in a binding file only ever says left (13 Nov).
   std::map<std::string, std::map<std::string, std::string>> swaps;
   std::string fileFor(const std::string& game, const std::string& yourType) const;
   // Which of their inputs each of yours acts as: SteamVR's translation, then your rewiring for every game, then this game's own.

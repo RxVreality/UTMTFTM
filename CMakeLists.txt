@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(utmtftm VERSION 0.6.4 LANGUAGES CXX)
+project(utmtftm VERSION 0.6.5 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -7,7 +7,7 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/dist)
 # The program knows its own version, so it can tell when GitHub has a newer one (src/update.h).
 add_compile_definitions(UTMTFTM_VERSION="${PROJECT_VERSION}")
 # Stick drift is in the Windows version only, for now. The Steam Frame's sticks are TMR (magnets) and don't wear the way
-# a Quest's do, so the Frame's driver and program leave sticks alone (J4, 16 November).
+# a Quest's do, so the Frame's driver and program leave sticks alone (16 November).
 if(WIN32)
   set(UTMTFTM_STICK_DRIFT 1)
 else()
@@ -153,6 +153,9 @@ add_executable(test_ghost tests/test_ghost.cpp)
 
 add_executable(test_macro tests/test_macro.cpp)
 
+# Lying-down mode: the turned play space, and every way SteamVR or the headset can change it underneath, on a pretend SteamVR.
+add_executable(test_liedown tests/test_liedown.cpp)
+
 # The updater: versions, what GitHub says, the checksum, and a whole check and install against a pretend GitHub.
 add_executable(test_update tests/test_update.cpp src/update.cpp ${PLATFORM_SRC})
 target_link_libraries(test_update PRIVATE ${JSON_LIBS} ${THREAD_LIBS})
@@ -200,6 +203,10 @@ if(WIN32)
   # Tries the button hook against the real SteamVR, with its null headset and a pretend controller. See tests/real_steamvr/run.ps1.
   add_library(driver_testctl SHARED tests/real_steamvr/driver_testctl.cpp)
   set_target_properties(driver_testctl PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/dist/real_steamvr)
+  # Lying-down mode: does the real SteamVR keep a turned play space, and do games see what liedown.h says? run.ps1 -Check real_lie_check.
+  add_executable(real_lie_check tests/real_steamvr/real_lie_check.cpp)
+  target_link_libraries(real_lie_check PRIVATE openvr_api)
+  set_target_properties(real_lie_check PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/dist/real_steamvr)
   add_executable(real_hook_check tests/real_steamvr/real_hook_check.cpp)
   target_link_libraries(real_hook_check PRIVATE openvr_api d3d11 dxgi)
   set_target_properties(real_hook_check PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/dist/real_steamvr)

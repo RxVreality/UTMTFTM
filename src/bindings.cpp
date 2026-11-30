@@ -2103,7 +2103,7 @@ BindModel Page::model(const std::string& hover, const std::string& down) {
 
 // ---------------------------------------------------------------- rewiring one part of a control
 std::string wayName(const std::string& part, bool axes) {
-  // J4, 9 November: some players think of a stick in compass points and some in axes, so it's their choice. Axes go the
+  // 9 November: some players think of a stick in compass points and some in axes, so it's their choice. Axes go the
   // way a graph does: Y+ is pushed away from you, X+ is to the right.
   static const std::map<std::string, std::pair<std::string, std::string>> names = {
       {"north", {"North", "Y+"}}, {"east", {"East", "X+"}}, {"south", {"South", "Y-"}}, {"west", {"West", "X-"}}, {"click", {"press", "press"}}, {"touch", {"touch", "touch"}}};
@@ -3546,7 +3546,7 @@ void Page::recordedSetName(const std::string& name) {
 
 // ---------------------------------------------------------------- the guided walkthroughs
 // What the Bindings and Combos tabs open on: one question a step, on a big picture of your own controllers, and only what that
-// step needs (J4, 13 November: "only expose them to what is relevant at the time"). Advanced is the full pages. Everything
+// step needs (13 November: "only expose them to what is relevant at the time"). Advanced is the full pages. Everything
 // here saves the same way they do, so the two always agree.
 
 static std::string firstJob(const std::string& action) {

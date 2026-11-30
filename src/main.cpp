@@ -26,6 +26,7 @@
 #include "ui.h"
 #include "update.h"
 #include "decaf.h"
+#include "liedown.h"
 
 static_assert(fh::kDecafMinPct == ::decaf::kMinPct && fh::kDecafMaxPct == ::decaf::kMaxPct, "the slider and the filter agree on its ends");
 #include "xform.h"
@@ -152,6 +153,18 @@ struct App {
 
   // The bindings page. It reads nothing until it's opened, or until a game starts when there's a layout saved.
   DashPage page = DashPage::Hands;
+  // Lying-down mode (liedown.h): the play space turned to match how you're lying.
+  lie::Machine lieMc;
+  lie::Input lieIn;                   // the last turn's, for the page
+  bool lieRecentered = false;         // SteamVR said the zero poses were reset since the last turn
+  Clock::time_point lieActedAt{};     // when we last changed them: SteamVR reports our own change as a reset too
+  Clock::time_point lieLastTick{};
+  Clock::time_point lieRecenterAt{};  // SteamVR's recenter, asked for once the driver has stopped turning
+  uint64_t lieTurnedSeen = 0;         // the driver's count of poses turned, and when it last moved
+  Clock::time_point lieTurnedAt{};
+  bool lieStuck = false;              // turned, but the headset's poses aren't reaching the driver's hook
+  lie::Send lieSend;                  // what the driver's told: the turn, held back while room view shows
+  bool lieFrameDashSeen = false;      // the driver said a Steam Frame's dashboard is open (it holds the turn back itself)
   bool fineAdjust = false, fineBig = false;  // the arrows on the Hands page, and how far they go
   bool decafMeter = false;  // the driver's measuring the shake for the Decaf page
   // Stick drift (sticks.h): the Decaf tab's other page. Which controller's in each hand goes by its serial number.
@@ -161,7 +174,7 @@ struct App {
   uint32_t driftStatusSeen = 0;
   Clock::time_point driftPokeAt{};
   bind::Page bindings{bindDirs(), bindSettings()};
-  // A newer version from GitHub (J4, 14 November): checked at start and every few hours, installed from the Update page.
+  // A newer version from GitHub (14 November): checked at start and every few hours, installed from the Update page.
   update::Updater updater{platform::dataDir()};
   uint32_t updateSeen = 0;
   DashPage beforeUpdate = DashPage::Hands;
@@ -224,11 +237,11 @@ struct App {
   M planeXf = ident();
   bool planeValid = false;
   double renderMs = 0, presentMs = 0; int renderN = 0;
-  // What this program costs, said in the log once a minute while a game runs (J4, 14 November: "the last thing you want
+  // What this program costs, said in the log once a minute while a game runs (14 November: "the last thing you want
   // to do is impact performance with this overlay mod"). images: pictures handed to SteamVR, each one work for the GPU.
   struct Cost { Clock::time_point since = Clock::now(); double cpu0 = platform::cpuSeconds(); uint64_t images = 0; } cost;
   Clock::time_point lastBubble{};
-  // While a hand is held: how it's keeping up, for the log when it's let go (J4, 14 November: placing lagged badly on
+  // While a hand is held: how it's keeping up, for the log when it's let go (14 November: placing lagged badly on
   // Virtual Desktop, and the first guess at why was wrong). seenGrip is what SteamVR says the game draws, offset and all.
   M seenGrip[2] = {ident(), ident()};
   struct DragStats {
@@ -238,7 +251,7 @@ struct App {
     uint64_t poses0 = 0;
   } drag;
 
-  // Where each turn of the loop goes, for the log once a minute and when a placed hand is let go. J4, 14 November: in Pavlov
+  // Where each turn of the loop goes, for the log once a minute and when a placed hand is let go. 14 November: in Pavlov
   // the whole UI lagged, and the first two guesses at why (the graphics card, and SteamVR's calls) measured fine in the lab
   // with SteamVR and a busy card. This says whether a slow turn was this program working or waiting for the processor.
   struct LoopStats {
@@ -381,7 +394,7 @@ struct App {
     O->SetOverlaySortOrder(hint, 11);
     drawIcon(thumbCv);
 #ifdef _WIN32
-    // MMeNDtal and J4 (0.6.x on Windows): SteamVR's dashboard showed a "?" where the yellow hand goes. The icon went over as a
+    // MMeNDtal and I (0.6.x on Windows): SteamVR's dashboard showed a "?" where the yellow hand goes. The icon went over as a
     // GPU texture, the same way as the pages. Now it's the PNG the installer puts beside the program, the way most add-ons set
     // theirs, and SteamVR keeps its own copy. The Frame's icon shows as a texture, so it stays as it is there.
     {
@@ -502,7 +515,7 @@ struct App {
     const uint32_t clockMs = uint32_t(std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - clockStart).count());
     guarded([&] {
       // It records with the dashboard shut. Steam Link runs the dashboard from the headset and the PC hears no buttons while
-      // it's open, and J4 liked it better this way on the Frame too (8 November). So it waits for the dashboard to shut, a sign
+      // it's open, and I liked it better this way on the Frame too (8 November). So it waits for the dashboard to shut, a sign
       // in front of you says what's happening, and opening the dashboard again stops it.
       bindings.setRecordShut(true);
       bindings.recordedDashboard(panelUp);
@@ -782,7 +795,7 @@ struct App {
     return std::clamp(s, 0.f, 0.2f);
   }
 
-  // Each hand without its offset, where the game draws it this frame. J4, 14 November, on Virtual Desktop: a hand being
+  // Each hand without its offset, where the game draws it this frame. 14 November, on Virtual Desktop: a hand being
   // placed trailed well behind the one dragging it. It came from the driver's own report, which has no prediction, while
   // the game draws the grabbing hand where SteamVR predicts it'll be, so the dragged one lagged by the whole delay to
   // the eyes, and streaming makes that long. Now both come from the same predicted poses as the game's, with only our
@@ -964,6 +977,180 @@ struct App {
     if (page == DashPage::Drift && stickDrift.hidden()) { stickDrift.leave(); page = DashPage::Decaf; dashForce = true; }
   }
 
+  // ---------------- lying down
+  // A Frame that's streaming from a PC runs Steam Link as its scene app. The PC's copy turns the game there, so this one
+  // stands aside, as UTMTFTM's hands already do. (lie-test4 tried it the other way round, the Frame turning and the PC
+  // standing aside, so the Frame's dashboard and the PC's would share one turned room. I got the black swinging picture
+  // again: while streaming, the Frame's play space kept moving and its copy turned the world anew ten times a second.)
+  bool lieStandAside() const {
+#ifdef _WIN32
+    return false;
+#else
+    return sceneRaw.rfind("vrlink.", 0) == 0;
+#endif
+  }
+
+  // The headset as the driver saw it, before any turn, and SteamVR's play space, which it keeps level.
+  lie::Input lieInput() {
+    lie::Input in;
+    in.now = secondsSinceStart();
+    in.on = store.lieOn;
+    in.standAside = lieStandAside();
+    in.driverReady = Store::lieReady();
+    in.dashUp = vr::VROverlay()->IsDashboardVisible();
+    in.eyeM = store.lieEyeCm() / 100.f;
+    vr::TrackedDevicePose_t hmd{};
+    vr::VRSystem()->GetDeviceToAbsoluteTrackingPose(vr::TrackingUniverseRawAndUncalibrated, 0, &hmd, 1);
+    in.headValid = hmd.bPoseIsValid && hmd.bDeviceIsConnected && hmd.eTrackingResult == vr::TrackingResult_Running_OK && Store::lieHead(in.head);
+    const M rawToStanding = vr::VRSystem()->GetRawZeroPoseToStandingAbsoluteTrackingPose();
+    const M seatedToStanding = vr::VRSystem()->GetSeatedZeroPoseToStandingAbsoluteTrackingPose();
+    in.haveSpace = finite(rawToStanding) && finite(seatedToStanding);
+    in.standing = inv(rawToStanding);
+    in.seated = mul(in.standing, seatedToStanding);
+    in.recentered = lieRecentered;
+    lieRecentered = false;
+    return in;
+  }
+
+  void lieAct(const lie::Action& a) {
+    if (!a.any()) return;
+    lieActedAt = Clock::now();
+    dashPoke = true;
+    if (a.setTurn) {
+      lieSend.take(a);
+      liePublish();
+    }
+    if (a.setSeated) {
+      // Level, so SteamVR keeps it as given: seated games have you at their middle.
+      vr::IVRChaperoneSetup* S = vr::VRChaperoneSetup();
+      bool ok = false;
+      if (S) {
+        S->RevertWorkingCopy();
+        // The working copy starts from SteamVR's saved file, which on the Frame can be behind the live standing play space.
+        // Committing that moved it, the Frame's tracking reset it, and that read as a recenter ten times a second (the
+        // Frame, 29 November). So the live one goes back in exactly as it is.
+        if (finite(a.standing) && lie::len(lie::col(a.standing, 1)) > 0.5f) S->SetWorkingStandingZeroPoseToRawTrackingPose(&a.standing);
+        S->SetWorkingSeatedZeroPoseToRawTrackingPose(&a.seated);
+        ok = S->CommitWorkingCopy(vr::EChaperoneConfigFile_Live);
+      }
+      if (!ok) logf("lying down: SteamVR didn't take the seated play space");
+    }
+    if (a.recenter) lieRecenterAt = Clock::now() + std::chrono::milliseconds(150);  // once the driver's stopped turning
+    if (a.setTurn && a.turnOn) logf("lying down: %s: the world turned %.0f degrees, eyes at %.2f m", a.why, lie::tiltDeg(a.turn), store.lieEyeCm() / 100.0);
+    else if (a.setTurn) logf("lying down: %s: the world as it is%s", a.why, a.recenter ? ", and SteamVR recenters from the real head" : "");
+    else logf("lying down: %s%s", a.why, a.recenter ? ": SteamVR recenters from the real head" : "");
+    if (a.setTurn && lieSend.held()) logf("lying down: room view is showing, so the game stays upright until it closes");
+  }
+
+  void liePublish() {
+    Store::publishLie(lieSend.driverOn(), lieSend.turn);
+    lieTurnedSeen = Store::lieTurnedCount();
+    lieTurnedAt = Clock::now();
+    lieStuck = false;
+  }
+
+  // Room view shows your real room from where SteamVR thinks your head is, so while it shows the game goes back upright
+  // (lie::Send). SteamVR's compositor says when it opens and closes.
+  void setLieRoomView(bool shown) {
+    if (shown == lieSend.roomView) return;
+    const bool tell = lieSend.setRoomView(shown);
+    if (tell) liePublish();
+    dashPoke = true;
+    logf("lying down: room view %s%s", shown ? "opened" : "closed",
+         !tell ? "" : shown ? ": the game goes upright while it shows" : ": the game turns back");
+  }
+
+  void tickLie() {
+    Store::lieBeat();  // still here: the driver drops a turn a few seconds after this stops
+    if (lieRecenterAt != Clock::time_point{} && Clock::now() >= lieRecenterAt) {
+      lieRecenterAt = {};
+      if (vr::IVRChaperone* C = vr::VRChaperone()) {
+        C->ResetZeroPose(vr::TrackingUniverseStanding);
+        C->ResetZeroPose(vr::TrackingUniverseSeated);
+      }
+      lieActedAt = Clock::now();
+    }
+    if (Clock::now() - lieLastTick < std::chrono::milliseconds(100)) return;
+    lieLastTick = Clock::now();
+    lieIn = lieInput();
+    lieAct(lieMc.step(lieIn));
+    if (store.lieTurned != lieMc.engaged()) {
+      store.lieTurned = lieMc.engaged();  // so after a crash the next start knows to recenter once
+      store.save();
+      dashPoke = true;
+    }
+    // A Steam Frame's dashboard open over Steam Link: the driver holds the turn back meanwhile (vrlinkdash.h).
+    const bool frameDash = Store::lieRemoteDash();
+    if (frameDash != lieFrameDashSeen) {
+      lieFrameDashSeen = frameDash;
+      dashPoke = true;
+      if (lieMc.engaged()) logf("lying down: the Frame's dashboard %s", frameDash ? "opened: the game goes upright while it's open" : "shut: the game turns back");
+    }
+    // Turned, the headset tracking, and the driver's count not moving: its poses reach SteamVR some way the hook can't see.
+    if (lieMc.engaged() && !lieSend.held() && !frameDash && lieIn.headValid) {
+      const uint64_t n = Store::lieTurnedCount();
+      if (n != lieTurnedSeen) { lieTurnedSeen = n; lieTurnedAt = Clock::now(); if (lieStuck) { lieStuck = false; dashPoke = true; } }
+      else if (!lieStuck && Clock::now() - lieTurnedAt > std::chrono::seconds(3)) {
+        lieStuck = true;
+        dashPoke = true;
+        logf("lying down: turned, but no headset poses have come through the driver for 3 seconds");
+      }
+    } else if (lieStuck) {
+      lieStuck = false;
+      dashPoke = true;
+    }
+  }
+
+  // Leaving: stop turning before SteamVR or we are gone.
+  void lieLeave() {
+    if (!lieMc.engaged()) return;
+    lieAct(lieMc.leave(lieIn));
+    store.lieTurned = false;
+    store.save();
+  }
+
+  void setLieOn(bool on) {
+    if (store.lieOn == on) return;
+    store.lieOn = on;
+    store.save();
+    logf("lying down: switched %s", on ? "on" : "off");
+    // Switched on while lying: it turns as soon as the dashboard shuts, so you don't have to recenter as well.
+    if (on && lieIn.headValid && lie::lying(lieIn.head, lie::col(lieIn.standing, 1))) lieMc.turnWhenShut();
+  }
+
+  LieModel lieModel() {
+    LieModel m;
+    m.game = sceneKey.empty() ? "" : sceneName;
+    m.live = sceneKey.empty() ? LiveState::NoGame : LiveState::Live;
+    m.on = store.lieOn;
+    switch (lieMc.state(lieIn)) {
+      case lie::State::Off: m.show = LieShow::Off; break;
+      case lie::State::WaitUpright: m.show = LieShow::WaitUpright; break;
+      case lie::State::WaitLying: m.show = LieShow::WaitLying; break;
+      case lie::State::On: m.show = LieShow::On; break;
+      case lie::State::StandAside: m.show = LieShow::StandAside; break;
+      case lie::State::NeedsRestart: m.show = LieShow::NeedsRestart; break;
+      case lie::State::NoHead: m.show = LieShow::NoHead; break;
+    }
+    if (m.show == LieShow::On && lieSend.held()) m.show = LieShow::RoomView;
+    if (m.show == LieShow::On && Store::lieRemoteDash()) m.show = LieShow::FrameDash;
+    m.standing = store.lieStanding;
+    m.eyeCm = store.lieEyeCm();
+    m.facePending = lieMc.turnPending();
+#ifndef _WIN32
+    m.frame = true;
+#endif
+    if (lieStuck) {
+      m.status = "Your headset's movements don't come through UTMTFTM's add-on here, so the game can't turn. Switch it off.";
+      m.statusWarn = true;
+    }
+    if (Clock::now() < statusUntil) { m.status = status; m.statusWarn = statusWarn; m.statusGood = statusGood; }
+    m.confirmClose = Clock::now() < confirmUntil;
+    m.hover = fx.hover;
+    m.down = fx.down;
+    return m;
+  }
+
   DecafModel decafModel() {
     DecafModel m;
     m.sticksSwitch = !stickDrift.hidden();
@@ -976,7 +1163,7 @@ struct App {
     m.pointHand = store.dashPointHand;
     m.strength = store.decafPct(sceneKey);
     // A game that weights your hands, or smooths aim, itself (input/hand_weights.json): Decaf adds to it, so the page says so.
-    // Solid ones say so plainly; "players" ones say may, with a yellow lamp (J4's two tiers, 14 November).
+    // Solid ones say so plainly; "players" ones say may, with a yellow lamp (my two tiers, 14 November).
     const std::string weight = sceneKey.empty() ? "" : store.handWeight(sceneKey);
     m.weightMaybe = !weight.empty() && !store.handWeightSolid(sceneKey);
     if (weight == "weighted" && !m.weightMaybe)
@@ -1020,7 +1207,7 @@ struct App {
     else setStatus(std::string(name) + " " + where + ". Your aim steadies straight away.", Good);
   }
 
-  // How much of the step: the Decaf page's slider (MMeNDtal's fine tune idea, J4 asked for a slider, 14 November). While the
+  // How much of the step: the Decaf page's slider (MMeNDtal's fine tune idea, I asked for a slider, 14 November). While the
   // laser drags it, the hands follow live and nothing's written; letting go saves it, the way Save for says.
   void setDecafPct(int pct, bool save) {
     store.setDecafPct(sceneKey, sceneName, pct, saveForGame && !sceneKey.empty());
@@ -1135,6 +1322,13 @@ struct App {
       drawDrift(dashCv, m, buttons);
       drawn = true;
     }
+    else if (page == DashPage::Lie) {
+      LieModel m = lieModel();
+      key = lieKey(m);
+      if (!dashForce && key == dashDrawn) return;
+      drawLie(dashCv, m, buttons);
+      drawn = true;
+    }
     else if (page == DashPage::Decaf) {
       DecafModel m = decafModel();
       key = decafKey(m);
@@ -1161,6 +1355,9 @@ struct App {
     if (id == "reset_left" || id == "reset_right")
       setStatus(std::string(id == "reset_left" ? "Left" : "Right") + " hand has no offset, so there's nothing to reset.");
     else if (id == "scope_game") setStatus("Start a game to save offsets just for it.");
+    else if (id == "lie_face") setStatus("Switch it on first.");
+    else if (id == "lie_cm_m") setStatus("That's as low as it goes.");
+    else if (id == "lie_cm_p") setStatus("That's as high as it goes.");
     else setStatus("That isn't available right now.");
   }
 
@@ -1205,7 +1402,7 @@ struct App {
         return;
       }
       if (page == DashPage::Drift && id.rfind("page_", 0) == 0) stickDrift.leave();  // another tab: a check part way through stops
-      if (page != DashPage::Hands && page != DashPage::Decaf && page != DashPage::Drift && id != "close" && id.rfind("page_", 0) != 0) {
+      if (page != DashPage::Hands && page != DashPage::Decaf && page != DashPage::Drift && page != DashPage::Lie && id != "close" && id.rfind("page_", 0) != 0) {
         const bool combos = page == DashPage::Combos, rec = page == DashPage::Recorded;
         const bool guide = (page == DashPage::Bindings || combos) && bindings.loaded() && bindings.guided(page);
         guarded([&] {
@@ -1241,6 +1438,15 @@ struct App {
       else if (id == "page_bindings") { page = DashPage::Bindings; statusUntil = {}; guarded([&] { syncBindings(); bindings.recordedClick("macro_leave"); }); }
       else if (id == "page_combos") { page = DashPage::Combos; statusUntil = {}; guarded([&] { syncBindings(); bindings.recordedClick("macro_leave"); }); }
       else if (id == "page_recorded") { page = DashPage::Recorded; statusUntil = {}; guarded([&] { syncBindings(); }); }
+      else if (id == "page_lie") { page = DashPage::Lie; statusUntil = {}; guarded([&] { if (bindings.loaded()) bindings.recordedClick("macro_leave"); }); }
+      else if (id == "lie_on" || id == "lie_off") setLieOn(id == "lie_on");
+      else if (id == "lie_sit" || id == "lie_stand") { store.lieStanding = id == "lie_stand"; store.save(); }
+      else if (id == "lie_cm_m" || id == "lie_cm_p") {
+        int& cm = store.lieStanding ? store.lieStandCm : store.lieSitCm;
+        cm = lie::clampCm(cm + (id == "lie_cm_p" ? lie::kStepCm : -lie::kStepCm));
+        store.save();
+      }
+      else if (id == "lie_face") { lieMc.turnWhenShut(); logf("lying down: Face forward, when the dashboard shuts"); }
       else if (id == "page_decaf") { page = DashPage::Decaf; statusUntil = {}; guarded([&] { if (bindings.loaded()) bindings.recordedClick("macro_leave"); }); }
       else if (id.rfind("decaf_", 0) == 0 && id.size() == 7 && id[6] >= '0' && id[6] < '0' + kDecafSteps) setDecaf(id[6] - '0');
       else if (id == "decaf_use_global") {
@@ -1706,7 +1912,7 @@ struct App {
   }
 
   // Float the panel above the ghost (or in front of the eyes), turned to face the headset.
-  // near: above that hand. bubble: and clear of the bubble around it, which is as wide as the distance limit. J4, 14 November:
+  // near: above that hand. bubble: and clear of the bubble around it, which is as wide as the distance limit. 14 November:
   // at 30 cm the panel sat inside it, and the bubble hid it.
   void placePanel(const M* near, const V3* bubble = nullptr, float bubbleR = 0) {
     vr::TrackedDevicePose_t hmd{};
@@ -1732,8 +1938,12 @@ struct App {
   bool events() {
     vr::VREvent_t ev;
     while (vr::VRSystem()->PollNextEvent(&ev, sizeof ev)) {
-      if (ev.eventType == vr::VREvent_Quit) { vr::VRSystem()->AcknowledgeQuit_Exiting(); return false; }
+      if (ev.eventType == vr::VREvent_Quit) { lieLeave(); vr::VRSystem()->AcknowledgeQuit_Exiting(); return false; }
+      if ((ev.eventType == vr::VREvent_SeatedZeroPoseReset || ev.eventType == vr::VREvent_StandingZeroPoseReset) &&
+          Clock::now() - lieActedAt > std::chrono::milliseconds(1500))
+        lieRecentered = true;
       if (ev.eventType == vr::VREvent_DashboardActivated) dashForce = true;
+      if (ev.eventType == vr::VREvent_RoomViewShown || ev.eventType == vr::VREvent_RoomViewHidden) setLieRoomView(ev.eventType == vr::VREvent_RoomViewShown);
     }
     while (vr::VROverlay()->PollNextOverlayEvent(dash, &ev, sizeof ev)) {
       double x = ev.data.mouse.x, y = dashCv.h - ev.data.mouse.y;
@@ -1780,6 +1990,7 @@ struct App {
   }
 
   void run() {
+    if (store.lieTurned) { lieMc.leftTurned(); logf("lying down: the play space was left turned last time: recentering once from the real head"); }
     auto last = Clock::now();
     double napLate = 0;
     for (;;) {
@@ -1849,6 +2060,7 @@ struct App {
         else { vr::VROverlay()->HideOverlay(hint); panelDrawn.clear(); }
       }
       tickDrift();
+      tickLie();
       p0 = Clock::now();
       refreshDashboard();
       part[3] = std::chrono::duration<double, std::milli>(Clock::now() - p0).count();
@@ -1871,6 +2083,7 @@ struct App {
       napLate = std::max(0.0, std::chrono::duration<double, std::milli>(Clock::now() - wake).count());
     }
     // closing: leave the game exactly as saved
+    lieLeave();
     Store::endDrag();
     vr::VROverlay()->HideOverlay(ghost);
     vr::VROverlay()->HideOverlay(hint);
@@ -1918,6 +2131,15 @@ int main(int argc, char** argv) {
       auto r2 = A->SetApplicationAutoLaunch("utmtftm.overlay", true);
       logf("install: AddApplicationManifest=%d SetAutoLaunch=%d", (int)r, (int)r2);
     } else {
+      // Lying-down mode left the play space turned (a crash): level it while there's still a program to.
+      Store left;
+      if (left.load() && left.lieTurned && vr::VRChaperone()) {
+        vr::VRChaperone()->ResetZeroPose(vr::TrackingUniverseStanding);
+        vr::VRChaperone()->ResetZeroPose(vr::TrackingUniverseSeated);
+        left.lieTurned = false;
+        left.save();
+        logf("uninstall: the play space was left turned by lying-down mode: levelled it");
+      }
       auto r = A->RemoveApplicationManifest(manifest.c_str());
       logf("uninstall: RemoveApplicationManifest=%d", (int)r);
       // A game's setting mustn't be left pointing at a file that's about to go.

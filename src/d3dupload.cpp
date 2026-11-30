@@ -2,7 +2,7 @@
 //
 // Why not TextureType_DirectX any more: with it, SteamVR copies our texture on OUR device and that copy has to finish before the
 // next picture, so every picture waited for the graphics card, and the driver spun the CPU while it waited. In a heavy game the
-// card is busy with the game, so the waits grew long. J4, Pavlov over Virtual Desktop on a Quest 3, 2026-11-14: one picture of
+// card is busy with the game, so the waits grew long. Pavlov over Virtual Desktop on a Quest 3, 2026-11-14: one picture of
 // the bubble took 18-54 ms (6 ms in a light game), the whole program stalled for up to 2.3 s at a time, and it used 30% of a
 // core for the same pictures that cost 3.5% in the light game. Everything the program does waits behind that loop, so the panel,
 // the bubble and letting go of a placed hand all came late. The Steam Frame never showed it.

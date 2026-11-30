@@ -162,7 +162,7 @@ uint64_t pageFaults() {
   return GetProcessMemoryInfo(GetCurrentProcess(), &c, sizeof c) ? c.PageFaultCount : 0;
 }
 
-// J4, Pavlov over Virtual Desktop, 2026-11-14: drawing the bubble, all CPU work, took 18-54 ms instead of 6, and the program
+// Pavlov over Virtual Desktop, 2026-11-14: drawing the bubble, all CPU work, took 18-54 ms instead of 6, and the program
 // went up to 2.3 s between turns, while the same steps measured under 0.1 ms with SteamVR and a busy graphics card in the lab.
 // A program with no window at normal priority waits behind a game that's in front and busy. SteamVR's own programs run above it.
 std::string raisePriority() {
@@ -204,7 +204,7 @@ bool setDriverRegistered(bool on, const std::string& driverDir) {
 // ---------------------------------------------------------------- for the updater (update.h)
 // Asking GitHub goes through WinHTTP, Windows' own web library, inside this program, and a new version only ever reaches
 // the web browser as a link. No other program is started for either, and no installer is fetched or run from here
-// (J4, 15 November, after MMeNDtal's Trojan warning on 0.6.1, whose updater started a hidden curl.exe).
+// (15 November, after MMeNDtal's Trojan warning on 0.6.1, whose updater started a hidden curl.exe).
 namespace update {
 
 namespace {

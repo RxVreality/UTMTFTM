@@ -172,7 +172,7 @@ static std::string readAll(const std::string& file) {
 }
 
 constexpr uint64_t kEveryMs = 6ull * 60 * 60 * 1000;  // a long session still hears about a fix the same day
-// After a check that couldn't reach GitHub. A Steam Frame starts UTMTFTM as it boots, before its Wi-Fi is back: on J4's
+// After a check that couldn't reach GitHub. A Steam Frame starts UTMTFTM as it boots, before its Wi-Fi is back: on my
 // Frame, 14 November, 0.6.1's first check failed 15 s after the headset came up, and the next would have been six hours
 // later, so the Update button might hardly ever show there. A failed check never reached GitHub, so these cost it nothing.
 uint64_t retryMs(int failures) {

@@ -60,7 +60,7 @@ static std::string actionOf(const BindSide& s, const std::string& id) {
   return r ? r->action : "(no such row)";
 }
 
-// J4, 7 November: Save landed on Keep. MMeNDtal, 0.6.0: Guided sat on Focus 3. Shapes lean, so neighbours' boxes cross a
+// 7 November: Save landed on Keep. MMeNDtal, 0.6.0: Guided sat on Focus 3. Shapes lean, so neighbours' boxes cross a
 // little, but no more than that, on every page.
 static void noOverlap(const std::vector<Button>& b, const std::string& path) {
   for (size_t i = 0; i < b.size(); ++i)
@@ -98,7 +98,7 @@ static void shotRecorded(const RecordedModel& m, const std::string& path) {
   noOverlap(b, path);
 }
 
-// The same page with a newer version on its bottom line (J4's pick, 14 November): the Update button lands on nothing.
+// The same page with a newer version on its bottom line (my pick, 14 November): the Update button lands on nothing.
 template <class Model, class Shoot>
 static void withUpdate(const Model& m, Shoot shoot, const std::string& path) {
   setUpdateNote({UpdateNote::Needed, "0.10.12"});
@@ -182,7 +182,7 @@ static void testFixture(const std::string& work, const std::string& out) {
   }
 
   // Budget Cuts 2 binds X and Y on a Quest's right hand, which has no X or Y. SteamVR keeps those on the Frame's right X and
-  // Y, as well as what they act as. Seen on J4's Frame, 11 November: right X lost Inventory.
+  // Y, as well as what they act as. Seen on my Frame, 11 November: right X lost Inventory.
   {
     Json::Value from;
     Json::CharReaderBuilder b;
@@ -641,7 +641,7 @@ static void testFixture(const std::string& work, const std::string& out) {
   for (int i = 0; i < 6; ++i) page.comboClick("combo_del_0");
   check(!fake.values.count(namedKey), "and they all come off again");
 
-  // A stick pushed one way (J4, 13 November): tapping a stick offers touch, press and its four ways under what's picked,
+  // A stick pushed one way (13 November): tapping a stick offers touch, press and its four ways under what's picked,
   // named round the compass or along the axes, with the same switch as the Bindings tab.
   {
     page.comboClick("combo_new");
@@ -1022,7 +1022,7 @@ static void testRecorded(const std::string& work, const std::string& out) {
   page.fillInputTable(t);
   check(t.macros == 0, "and the driver stops doing it");
 
-  // ---- What J4 found on a real Frame, 7 November.
+  // ---- What I found on a real Frame, 7 November.
   // The Frame's raw hand sensor reports like a stick pushed for as long as you're holding on. It isn't a control, and no game can bind it.
   // A firm grip from before it started isn't a step either, and neither of them stops it finishing.
   page.recordedClick("macro_record");
@@ -1345,7 +1345,7 @@ static void testRecorded(const std::string& work, const std::string& out) {
   }
 }
 
-// Steam Link runs the dashboard from the headset, and the PC hears nothing from the buttons while it's open (J4's PC,
+// Steam Link runs the dashboard from the headset, and the PC hears nothing from the buttons while it's open (my PC,
 // 8 November: 922,870 reports in five takes, every one of them 0). So there it records with the dashboard shut.
 static void testRecordShut(const std::string& work, const std::string& out) {
   const std::string steamvr = work + "/shut-steamvr", config = work + "/shut-config", data = work + "/shut-data";
@@ -1900,7 +1900,7 @@ static void testReal(const std::string& work, const std::string& out) {
     shotGuide(page.guideModel(DashPage::Combos, "", "", 0.5), out + "/game_" + g.file + "_guide_combo_1.png");
     page.guideClick(DashPage::Combos, "guide_combo_back");
     if (std::string(g.file) == "nms") {
-      // The rest of each walkthrough on No Man's Sky, for J4 to look at. Everything's undone again after.
+      // The rest of each walkthrough on No Man's Sky, for me to look at. Everything's undone again after.
       page.setHookState(true, true);
       page.setHookFeatures(fhlive::kFeatureLinks | fhlive::kFeatureWays);
       page.guideClick(DashPage::Bindings, "g:right/input/a");
@@ -2061,7 +2061,7 @@ static Json::Value parse(const std::string& text) {
 }
 
 // One part of a control with a job of its own: a stick pushed one way, its press, a touch. MMeNDtal asked for a button
-// that pushes a stick (8 November), and J4 for the two ways of naming the directions (9 November).
+// that pushes a stick (8 November), and I asked for the two ways of naming the directions (9 November).
 static void testParts(const std::string& work, const std::string& out) {
   const std::string steamvr = work + "/parts/steamvr", config = work + "/parts/config", data = work + "/parts/data";
   fixture::writeSteamVR(steamvr, config, work + "/parts/games");
@@ -2237,7 +2237,7 @@ static void testParts(const std::string& work, const std::string& out) {
   check(actionOf(m.yours, "y:right/input/thumbstick") == "East: Secondary", "the stick's row says it: " + actionOf(m.yours, "y:right/input/thumbstick"));
   shot(m, out + "/parts_saved.png");
 
-  // J4's switch: the same, named as axes. It's kept.
+  // My switch: the same, named as axes. It's kept.
   page.click("y:right/input/thumbstick");
   page.click("bind_dirs_axes");
   m = page.model("", "");
@@ -2388,7 +2388,7 @@ static void testPartsReal() {
   printf("parts on real games: %d Quest bindings, Y pushes the stick in %d, a stick push presses B in %d, all of it live in %d\n", games, pushes, presses, live);
 }
 
-// J4, 13 November: every binding, combo and macro change has to go live in game, the way offsets do. The driver can do it when
+// 13 November: every binding, combo and macro change has to go live in game, the way offsets do. The driver can do it when
 // what you want is something a part of the binding the game launched with already did.
 static bool hasLink(const std::vector<LiveLink>& links, const std::string& from, const std::string& fromPart, const std::string& to, const std::string& toPart, float amount = 1) {
   for (const LiveLink& l : links)
@@ -2560,7 +2560,7 @@ static bool hasGuideButton(const GuideModel& m, const std::string& id) {
   return std::any_of(m.buttons.begin(), m.buttons.end(), [&](const GuideButton& b) { return b.id == id; });
 }
 
-// J4, 13 November: the tabs open on a walkthrough, button first, one question a step, only what that step needs.
+// 13 November: the tabs open on a walkthrough, button first, one question a step, only what that step needs.
 static void testGuide(const std::string& work, const std::string& out) {
   fixture::writeSteamVR(work + "/guide/steamvr", work + "/guide/config", work + "/guide/games");
   Dirs d;
@@ -2607,7 +2607,7 @@ static void testGuide(const std::string& work, const std::string& out) {
   shotGuide(m, out + "/guide_bind_2.png");
 
   // Tapping another's job swaps them. Two buttons the driver can trade, it does, for this game, every time: live now, and a job
-  // stays on the hand the game wants it on (J4, 13 November: Titan Isles wouldn't jump from the left D-pad).
+  // stays on the hand the game wants it on (13 November: Titan Isles wouldn't jump from the left D-pad).
   page.guideClick(DashPage::Bindings, "g:right/input/a");
   m = page.guideModel(DashPage::Bindings, "", "", 0);
   check(m.title == "Done. Y and A swapped.", "done: " + m.title);
@@ -2772,7 +2772,7 @@ static void testGuide(const std::string& work, const std::string& out) {
 }
 
 // The README's pictures of the Bindings and Combos tabs, from the pictures above, so they always show what the program draws.
-// J4, 14 November: the README still had the Frame's D-pad left and right the wrong way round, long after 0.6.1 fixed it.
+// 14 November: the README still had the Frame's D-pad left and right the wrong way round, long after 0.6.1 fixed it.
 // They show the Frame's controllers, and the Frame's version isn't a beta, so they're drawn without the Windows BETA tag.
 // test_bindings <pictures> docs   writes them into docs\ (then look at them, and commit them with the code they show).
 static void writeDocsPictures(const std::string& out, const std::string& docs) {

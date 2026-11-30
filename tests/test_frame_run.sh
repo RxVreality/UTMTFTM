@@ -150,7 +150,7 @@ expect "every check inside the run passed" "grep -q 'RESULT PASS' '$FAKE_STEAMVR
 expect "the step was saved for the game" "grep -q '\"decaf\" : 3' '$DATA/profiles.json'"
 
 echo "--- no stick drift on the Frame"
-# J4, 16 November: stick drift is Windows only for now. The Frame's TMR sticks don't wear, so its driver leaves them alone.
+# 16 November: stick drift is Windows only for now. The Frame's TMR sticks don't wear, so its driver leaves them alone.
 expect "the Frame's driver never looked for sticks to fix" "! grep -q 'stick drift' '$DATA/driver.log'"
 expect "and the program never saved a stick check" "[ ! -e '$DATA/drift.json' ]"
 

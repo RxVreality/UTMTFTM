@@ -57,6 +57,14 @@ struct Store {
   // own frame. `drag` replaces them while a hand is being placed.
   void publishLive(const HandPair* drag = nullptr) const;
 
+  // Lying-down mode (liedown.h): the switch, and your height in the game for sitting and for standing. lieTurned: the play
+  // space was left turned when this was saved, so one found turned at the next start is ours to level.
+  bool lieOn = false;
+  bool lieStanding = true;
+  int lieSitCm = 120, lieStandCm = 160;
+  bool lieTurned = false;
+  int lieEyeCm() const { return lieStanding ? lieStandCm : lieSitCm; }
+
   // Decaffeinate: smoothing the shake out of both hands (decaf.h), a step from 0 off to 3 Maximum.
   int decafAll = 0;                                  // for every game that hasn't one of its own
   int decafPctAll = 100;                             // how much of the step, for every game that hasn't one of its own
@@ -66,9 +74,9 @@ struct Store {
   void setDecafPct(const std::string& app, const std::string& name, int pct, bool forGame);
 
   // Games that weight your hands themselves ("weighted") or can smooth or steady aim themselves ("smooths"), by game key,
-  // from input/hand_weights.json (J4, 14 November). Decaf's smoothing adds to theirs, so weighted games start at no more
+  // from input/hand_weights.json (14 November). Decaf's smoothing adds to theirs, so weighted games start at no more
   // than 50% of the step until a strength is set for them, and the Decaf page says so.
-  // J4's two tiers: "solid" (developer notes, reviews, or played) and "players" (community posts say it may). Only a solid
+  // My two tiers: "solid" (developer notes, reviews, or played) and "players" (community posts say it may). Only a solid
   // weighted game gets the lighter start; a "players" one only gets the yellow "may" note.
   struct HandWeight { std::string kind; bool solid = true; };
   std::map<std::string, HandWeight> handWeights;
@@ -81,6 +89,13 @@ struct Store {
   bool decafOwn(const std::string& app) const;       // it has one of its own
   void publishDecaf() const;                         // hand the running game's step to the driver. Off with no game
   static bool decafReady();                          // the driver that's loaded can smooth. If not, SteamVR needs a restart
+  // Lying down (liedown.h; live.h's LieChannel): the turn the driver puts on every device, the headset included.
+  static bool lieReady();                            // the driver that's loaded can turn the world. If not, SteamVR needs a restart
+  static void publishLie(bool on, const M& turn);    // world' = turn * world while on
+  static void lieBeat();                             // still here: without it the driver stops turning after a few seconds
+  static bool lieHead(M& head);                      // the headset as tracked, before the turn. False: not reported yet
+  static uint64_t lieTurnedCount();                       // poses the driver has turned: a moving count means it's working
+  static bool lieRemoteDash();                            // a Steam Frame streaming here has its dashboard open: nothing's turned
   static void decafMeasure(bool on);                 // measure the shake even with it off, while the page shows it
   // How much a hand shakes while held still, before and after, in degrees. False until there's a measurement.
   static bool decafShake(int hand, float& rawDeg, float& outDeg);

@@ -1,9 +1,10 @@
 # Runs the real SteamVR with its null headset and a pretend controller, in its own settings and its own driver list, so nothing of
-# J4's is read or written, and tries the add-on's button hook against it. Waits its turn for the PC first. No headset needed.
-# Result: build\rt\result.txt, ending in "finished". after.ps1 closes everything, because the PC's guard takes this SteamVR for J4
+# mine is read or written, and tries the add-on's button hook against it. Waits its turn for the PC first. No headset needed.
+# Result: build\rt\result.txt, ending in "finished". after.ps1 closes everything, because the PC's guard takes this SteamVR for me
 # playing and cuts this script as soon as the check program ends. That's expected, and the other jobs wait about a minute for it.
 # -Gate, or UTMTFTM_HEAVY_GATE, is an optional script that queues heavy jobs on a busy PC. Without one it just runs.
-# -Check picks the program: real_hook_check (the button hook, the default) or real_upload_check (overlay pictures with a busy graphics card).
+# -Check picks the program: real_hook_check (the button hook, the default), real_upload_check (overlay pictures with a busy graphics
+# card) or real_lie_check (lying-down mode's turned play space).
 param([string]$Root = (Resolve-Path "$PSScriptRoot\..\..").Path, [string]$Gate = $env:UTMTFTM_HEAVY_GATE, [string]$Check = 'real_hook_check')
 $ErrorActionPreference = 'Continue'
 $useGate = $Gate -and (Test-Path $Gate)
@@ -34,7 +35,8 @@ Copy-Item "$Root\dist\real_steamvr\driver_testctl.dll" "$rt\testctl\bin\win64\" 
   "driver_null": { "enable": true }
 }
 '@ | Set-Content "$rt\config\steamvr.vrsettings" -Encoding ascii
-$steamvr = 'C:\Program Files (x86)\Steam\steamapps\common\SteamVR'
+# Wherever SteamVR is on this PC: since the 2026-11-15 reinstall it's in the Steam library on F:.
+$steamvr = @('F:\SteamLibrary\steamapps\common\SteamVR', 'C:\Program Files (x86)\Steam\steamapps\common\SteamVR') | Where-Object { Test-Path "$_\bin\win64\vrserver.exe" } | Select-Object -First 1
 $paths = @{ config = @("$rt\config"); external_drivers = @("$Root\dist\driver", "$rt\testctl"); jsonid = 'vrpathreg'; log = @("$rt\logs"); runtime = @($steamvr); version = 1 } | ConvertTo-Json
 $paths | Set-Content "$rt\openvrpaths.vrpath" -Encoding ascii
 

@@ -1,5 +1,5 @@
-# J4's Quest 3 sticks over Virtual Desktop: his three real stick checks with 0.6.4's first test build, 20 November 2026,
-# copied from his data folder (drift-checks). The left stick flicks, the right one doesn't. One line per report:
+# My Quest 3 sticks over Virtual Desktop: my three real stick checks with 0.6.4's first test build, 20 November 2026,
+# copied from my data folder (drift-checks). The left stick flicks, the right one doesn't. One line per report:
 # hand and step (1 left alone, 2 round the edge, 3 flick and let go), ms since that hand's last report, x and y in
 # ten-thousandths, touch (1 thumb on, 0 off), and a 1 at the end when it came as one call, not x then y a moment apart.
 check 1

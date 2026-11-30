@@ -13,6 +13,8 @@
 #include <map>
 #include <string>
 
+#include "../../src/driver/vrpaths.h"
+
 namespace {
 
 vr::IVRDriverInput* g_input = nullptr;
@@ -45,6 +47,33 @@ struct Ctl : vr::ITrackedDeviceServerDriver {
   void EnterStandby() override {}
   void* GetComponent(const char*) override { return nullptr; }
   void DebugRequest(const char* req, char* out, uint32_t size) override {
+    // SteamVR's path properties, through the same IVRPaths_001 layout the add-on uses (src/driver/vrpaths.h):
+    // "path-set <path> <text>" (text may be empty) and "path-get <path>": the text, or "ERR <error> <size needed>".
+    if (!strncmp(req, "path-set ", 9) || !strncmp(req, "path-get ", 9)) {
+      vr::EVRInitError e = vr::VRInitError_None;
+      auto* paths = static_cast<fhpaths::IPaths*>(vr::VRDriverContext()->GetGenericInterface(fhpaths::kVersion, &e));
+      if (!paths || e != vr::VRInitError_None) { snprintf(out, size, "ERR no %s (%d)", fhpaths::kVersion, int(e)); return; }
+      std::string rest = req + 9, path = rest, text;
+      const size_t sp = rest.find(' ');
+      if (sp != std::string::npos) { path = rest.substr(0, sp); text = rest.substr(sp + 1); }
+      fhpaths::PathHandle h = 0;
+      const auto he = paths->StringToHandle(&h, path.c_str());
+      if (he != vr::TrackedProp_Success || !h) { snprintf(out, size, "ERR handle %d", int(he)); return; }
+      if (req[5] == 's') {
+        snprintf(out, size, "%s", fhpaths::writeString(paths, h, text.c_str(), uint32_t(text.size())) ? "OK" : "ERR write");
+        return;
+      }
+      static char buf[16384];
+      fhpaths::PathRead r{};
+      r.path = h;
+      r.buffer = buf;
+      r.bufferSize = sizeof buf;
+      paths->ReadPathBatch(fhpaths::kGlobalRoot, &r, 1);
+      if (r.error != vr::TrackedProp_Success) { snprintf(out, size, "ERR %d %u", int(r.error), r.requiredSize); return; }
+      if (r.tag != vr::k_unStringPropertyTag) { snprintf(out, size, "ERR tag %u size %u", r.tag, r.requiredSize); return; }
+      snprintf(out, size, "%s", buf);
+      return;
+    }
     char name[64] = {0};
     float v = 0;
     if (sscanf(req, "%63s %f", name, &v) != 2) { snprintf(out, size, "bad request"); return; }

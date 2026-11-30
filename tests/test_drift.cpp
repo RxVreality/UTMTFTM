@@ -4,9 +4,9 @@
 // The worn stick is built the way a worn potentiometer stick behaves: it rests off the middle; its spring is weak, so it
 // lands short on the side it came back from, a different spot each time; it jitters a little, with the odd spike; and it no
 // longer gets all the way out to one side. A thumb pushing it means a position; letting go sends it back to a landing spot.
-// J4's Quest 3 sticks (18 November) drift another way, and the stick can do that too: it rests in the middle, but at
+// My Quest 3 sticks (18 November) drift another way, and the stick can do that too: it rests in the middle, but at
 // particular spots on its travel a report now and then jumps to another point, about the same one each time, and straight
-// back (spots). Virtual Desktop sends a stick's x and y as two reports, every 14 ms (J4's live.shm, 16 November): pairs.
+// back (spots). Virtual Desktop sends a stick's x and y as two reports, every 14 ms (my live.shm, 16 November): pairs.
 //
 // test_drift [folder]  also draws where the stick came to rest after 200 let-gos, as reported and as the game gets them, as
 // drift_landings.png in that folder.
@@ -181,9 +181,9 @@ drift::Findings checkStick(WornStick& s, bool hasTouch, Run* keep = nullptr, How
   return drift::analyse(d);
 }
 
-// J4's Quest 3 sticks: rest dead in the middle, and flick, straight back. The left one as his real check files show it (20
+// My Quest 3 sticks: rest dead in the middle, and flick, straight back. The left one as my real check files show it (20
 // November): pushed out down or down and to the left, a report now and then lands up in the middle, near 0.1, 0.45, and the
-// next is back. The right one is made up, a second stick that flicks somewhere else (his real right one doesn't flick): pushed
+// next is back. The right one is made up, a second stick that flicks somewhere else (my real right one doesn't flick): pushed
 // down and to the right, from 70% out, two reports across the middle.
 WornStick j4Stick(bool right) {
   WornStick w;
@@ -546,11 +546,11 @@ void buttonsFit(const std::vector<fh::Button>& b, int w, int h, const std::strin
   check(in && apart, what + ": every button inside the page, none on top of another");
 }
 
-// J4's flicking sticks through the page itself: the check finds the flicks, says where, saves the map for these controllers,
+// My flicking sticks through the page itself: the check finds the flicks, says where, saves the map for these controllers,
 // the driver holds them back, and the check's samples are kept in a file. Pictures of the result, draft A (the lines) and
 // draft B (the lines and marks on the stick), as drift_flicks_A.png and drift_flicks_B.png.
 void pageFlicks(const std::string& folder) {
-  std::printf("J4, 0.6.3: his flicking sticks through the page\n");
+  std::printf("0.6.3: my flicking sticks through the page\n");
   namespace fs = std::filesystem;
   const fs::path dir = fs::temp_directory_path() / "utmtftm_test_drift_flicks";
   std::error_code ec;
@@ -616,7 +616,7 @@ void pageFlicks(const std::string& folder) {
       if (l == line) return true;
     return false;
   };
-  // J4's pick (20 November, "New wording"): how many times, not where from.
+  // My pick (20 November, "New wording"): how many times, not where from.
   const auto times = [&](int h) {
     const auto& v = r.sticks[h].lines;
     for (size_t i = 0; i + 1 < v.size(); ++i)
@@ -626,7 +626,7 @@ void pageFlicks(const std::string& folder) {
   bool spots = false;
   for (int h = 0; h < 2; ++h)
     for (const std::string& l : r.sticks[h].lines) spots = spots || l.rfind("Jumps at ", 0) == 0;
-  check(!times(0).empty() && !times(1).empty() && !spots, "J4's pick: both say how many times they jumped, not where from: " + times(0) + " / " + times(1));
+  check(!times(0).empty() && !times(1).empty() && !spots, "my pick: both say how many times they jumped, not where from: " + times(0) + " / " + times(1));
   const int madeR = sticksIn[1].flicks;
   check(times(1) == (madeR == 1 ? std::string("once in this check.") : std::to_string(madeR) + " times in this check."),
         f2("and the right one's count is the flicks it made: %.0f", madeR) + ", \"" + times(1) + "\"");
@@ -670,7 +670,7 @@ void pageFlicks(const std::string& folder) {
     for (int h = 0; h < 2; ++h) sticksIn[h].push(std::cos(a), std::sin(a));
     frame(false);
   }
-  check(reachedGame == 0 && drv.st[0].flicks + drv.st[1].flicks > 10, f2("J4, 0.6.3: rolling after the check, no flick reaches the game (%.0f held back, %.0f got through)",
+  check(reachedGame == 0 && drv.st[0].flicks + drv.st[1].flicks > 10, f2("0.6.3: rolling after the check, no flick reaches the game (%.0f held back, %.0f got through)",
                                                                   drv.st[0].flicks + drv.st[1].flicks, reachedGame));
   // The pictures: the result page, draft A and draft B.
   if (!folder.empty()) {
@@ -691,9 +691,9 @@ void pageFlicks(const std::string& folder) {
   fs::remove_all(dir, ec);
 }
 
-// J4's own drift.json from his 16 November check (0.6.3-test, both sticks called short, the fix switched off): 0.6.4 reads it.
+// My own drift.json from my 16 November check (0.6.3-test, both sticks called short, the fix switched off): 0.6.4 reads it.
 void oldFile() {
-  std::printf("J4, 0.6.3: his 16 November drift.json still loads\n");
+  std::printf("0.6.3: my 16 November drift.json still loads\n");
   namespace fs = std::filesystem;
   const fs::path dir = fs::temp_directory_path() / "utmtftm_test_drift_old";
   std::error_code ec;
@@ -726,7 +726,7 @@ void oldFile() {
 
   // His drift.json from 0.6.4's first test build (20 November, third check): a map of where the left one's flicks started.
   // The map isn't used any more; the left one still has its flicks held back, with no new check.
-  std::printf("J4 Shakedown 2026-11-20: his 0.6.4-test drift.json still loads\n");
+  std::printf("Shakedown 2026-11-20: my 0.6.4-test drift.json still loads\n");
   fs::create_directories(dir, ec);
   {
     std::ofstream f(dir / "drift.json", std::ios::binary);
@@ -766,15 +766,15 @@ void oldFile() {
     std::string all;
     for (const std::string& l : m64.sticks[0].lines) all += l + " / ";
     check(all == "Jumps away and straight back, / 6 times in this check. / Reaches the edge all round. / ",
-          "J4's pick: his saved \"Jumps at 4 spots\" reads as how many times instead: " + all);
+          "my pick: my saved \"Jumps at 4 spots\" reads as how many times instead: " + all);
   }
   fs::remove_all(dir, ec);
 }
 
-// ---------------------------------------------------------------- J4's real sticks
+// ---------------------------------------------------------------- my real sticks
 // His three real stick checks with 0.6.4's first test build (Shakedown, 20 November 2026, Quest 3 over Virtual Desktop),
-// from tests/data/j4-2026-11-20.txt: what he got, replayed through the check and the fix the way the driver hears them.
-// What he said: with Fix drift on "it still jumps with the spot of jitter. It doesn't understand that proximity does not
+// from tests/data/shakedown-2026-11-20.txt: what I got, replayed through the check and the fix the way the driver hears them.
+// What I said: with Fix drift on "it still jumps with the spot of jitter. It doesn't understand that proximity does not
 // determine where an area jumps", "there's still stick drift", and "I do notice delay, a little bit".
 struct RealReport { int step; double t; float x, y; int touch; bool oneCall; };
 struct RealCheck { std::vector<RealReport> hand[2]; };
@@ -871,13 +871,13 @@ std::vector<drift::Dot> replay(const std::vector<RealReport>& v, const drift::Pa
 
 void realSticks(const std::string& folder) {
   namespace fs = std::filesystem;
-  const std::string path = (fs::path(__FILE__).parent_path() / "data" / "j4-2026-11-20.txt").u8string();
+  const std::string path = (fs::path(__FILE__).parent_path() / "data" / "shakedown-2026-11-20.txt").u8string();
   const std::vector<RealCheck> checks = readReal(path);
-  std::printf("J4 Shakedown 2026-11-20: his three real checks (%s)\n", fs::u8path(path).filename().u8string().c_str());
+  std::printf("Shakedown 2026-11-20: my three real checks (%s)\n", fs::u8path(path).filename().u8string().c_str());
   check(checks.size() == 3 && checks[0].hand[0].size() > 3000 && checks[2].hand[1].size() > 2000, f2("all three are there: %.0f checks, %.0f reports in the first", double(checks.size()), checks.empty() ? 0.0 : double(checks[0].hand[0].size())));
   if (checks.size() != 3) return;
 
-  // The check itself, on what he really did: the same answer each time (drift-7, check twice).
+  // The check itself, on what I really did: the same answer each time (drift-7, check twice).
   int leftFlicky = 0, rightClean = 0;
   drift::Findings first[2];
   for (size_t c = 0; c < checks.size(); ++c) {
@@ -898,10 +898,10 @@ void realSticks(const std::string& folder) {
       if (c == 0) first[h] = F;
     }
   }
-  check(leftFlicky == 3, f2("J4 Shakedown 2026-11-20: all three checks say his left stick flicks, and hold its flicks back (%.0f of 3)", leftFlicky));
-  check(rightClean == 3, f2("J4 Shakedown 2026-11-20: and all three leave his right one alone (%.0f of 3)", rightClean));
+  check(leftFlicky == 3, f2("Shakedown 2026-11-20: all three checks say my left stick flicks, and hold its flicks back (%.0f of 3)", leftFlicky));
+  check(rightClean == 3, f2("Shakedown 2026-11-20: and all three leave my right one alone (%.0f of 3)", rightClean));
 
-  // Live: every report of all three checks, as the driver would have fixed it with his own saved numbers.
+  // Live: every report of all three checks, as the driver would have fixed it with my own saved numbers.
   const auto params = [](int h) {
     drift::Params p;
     p.on = 1;
@@ -973,16 +973,16 @@ void realSticks(const std::string& folder) {
                 "          let-gos held while the spring overshoots %d times, longest %d; %u flicks counted\n",
                 h ? "right" : "left", raw[h].bigSeen, raw[h].big, now[h].bigSeen, raw[h].otherSeen, raw[h].other, now[h].otherSeen,
                 raw[h].dropped, raw[h].pushes, now[h].dropped, now[h].heldMoves, now[h].longest, now[h].letGos, now[h].longestLetGo, now[h].counted);
-  check(raw[0].big >= 25 && raw[0].bigSeen * 10 >= raw[0].big * 9, f2("J4 Shakedown 2026-11-20: his left stick throws %.0f big flicks (80%% of the stick or more) in the three checks, %.0f reaching the game unheld", raw[0].big, raw[0].bigSeen));
-  check(now[0].bigSeen * 6 <= now[0].big, f2("J4 Shakedown 2026-11-20 (drift-9, drift-13): with the fix, %.0f of %.0f still reach the game (0.6.4's first test build: 16 of 31)", now[0].bigSeen, now[0].big));
-  check(now[0].dropped * 10 <= now[0].pushes, f2("J4 Shakedown 2026-11-20 (drift-11): a full push that flicks drops below 90%% on %.0f reports of %.0f", now[0].dropped, now[0].pushes));
-  check(now[1].heldMoves <= 6 && now[1].longest <= 4, f2("J4 Shakedown 2026-11-20 (drift-12): his right stick's real moves, all three checks, are held up %.0f times, %.0f reports at most", now[1].heldMoves, now[1].longest));
+  check(raw[0].big >= 25 && raw[0].bigSeen * 10 >= raw[0].big * 9, f2("Shakedown 2026-11-20: my left stick throws %.0f big flicks (80%% of the stick or more) in the three checks, %.0f reaching the game unheld", raw[0].big, raw[0].bigSeen));
+  check(now[0].bigSeen * 6 <= now[0].big, f2("Shakedown 2026-11-20 (drift-9, drift-13): with the fix, %.0f of %.0f still reach the game (0.6.4's first test build: 16 of 31)", now[0].bigSeen, now[0].big));
+  check(now[0].dropped * 10 <= now[0].pushes, f2("Shakedown 2026-11-20 (drift-11): a full push that flicks drops below 90%% on %.0f reports of %.0f", now[0].dropped, now[0].pushes));
+  check(now[1].heldMoves <= 6 && now[1].longest <= 4, f2("Shakedown 2026-11-20 (drift-12): my right stick's real moves, all three checks, are held up %.0f times, %.0f reports at most", now[1].heldMoves, now[1].longest));
   check(now[0].longest <= 4 && now[1].longestLetGo <= 2 && now[0].longestLetGo <= 4,
-        f2("J4 Shakedown 2026-11-20 (drift-12): nothing is held more than four reports (56 ms); a let-go %.0f at most on the right, %.0f on the left", now[1].longestLetGo, now[0].longestLetGo));
+        f2("Shakedown 2026-11-20 (drift-12): nothing is held more than four reports (56 ms); a let-go %.0f at most on the right, %.0f on the left", now[1].longestLetGo, now[0].longestLetGo));
   check(now[0].counted >= 20, f2("and the held flicks are counted: %.0f", now[0].counted));
 
-  // Pictures of his first check's result, and of the page afterwards with Fix drift on while the left stick flicks: the page
-  // as it is, and the draft that says how many times instead of where, and why the ring still jumps (kFlickWords). J4 picks.
+  // Pictures of my first check's result, and of the page afterwards with Fix drift on while the left stick flicks: the page
+  // as it is, and the draft that says how many times instead of where, and why the ring still jumps (kFlickWords). I pick.
   if (folder.empty()) return;
   for (int draft = 0; draft < 2; ++draft)
     for (int live = 0; live < 2; ++live) {
@@ -1209,9 +1209,9 @@ int main(int argc, char** argv) {
     check(g.drifts && !g.touchUsed && g.p.gate == 0 && g.p.learnPerSec == 0, "the fix still works, but doesn't go by touch or keep learning");
   }
   {
-    // J4, 0.6.3 test build (16 November), his Quest 3 sticks over Virtual Desktop: one check said nothing to fix, the next
+    // 0.6.3 test build (16 November), my Quest 3 sticks over Virtual Desktop: one check said nothing to fix, the next
     // "only gets 64% of the way to the left" and "77% down and to the right". 0.6.3 then stopped short reach counting on a
-    // stick that rests in the middle, taking his sticks for healthy ones. They aren't (J4, 18 November): they flick at
+    // stick that rests in the middle, taking my sticks for healthy ones. They aren't (18 November): they flick at
     // certain spots, which 0.6.3 never looked for. What still holds: one partial roll on a clean stick isn't worn.
     std::printf("A clean stick's partial roll still isn't worn\n");
     const auto fine = [] {
@@ -1256,7 +1256,7 @@ int main(int argc, char** argv) {
     WornStick drifter;
     const drift::Findings c = checkStick(drifter, true, nullptr, How{nullptr, 1});
     check(c.drifts && c.p.on, "a stick that drifts is still fixed: " + c.verdict);
-    // One small jump and back, once: could be anything, so not worn. (One big one is: J4's below.)
+    // One small jump and back, once: could be anything, so not worn. (One big one is: mine below.)
     WornStick once = fine();
     once.spots = {{0.5f, 0.008f, 0.5f, 0.79f, 0.43f, 1.f, 1}};
     const drift::Findings o = checkStick(once, true, nullptr, How{nullptr, 1});
@@ -1264,11 +1264,11 @@ int main(int argc, char** argv) {
           f2("one small flick (%.2f) on its own isn't called worn: ", o.flicks.empty() ? 0.0 : o.flicks[0].size) + o.verdict);
   }
   {
-    // J4, 18 November: his Quest 3 sticks rest at 0,0, but at certain spots as you circle them the reading flicks at light
-    // speed to another point and straight back, and that's why a way never seems to reach 100%. Checked here the way his
+    // 18 November: my Quest 3 sticks rest at 0,0, but at certain spots as you circle them the reading flicks at light
+    // speed to another point and straight back, and that's why a way never seems to reach 100%. Checked here the way my
     // 16 November check went: over Virtual Desktop (pairs every 14 ms), the left one rolled only 62% out to the left, the
     // right one 74% down and to the right.
-    std::printf("J4, 0.6.3: real drift with flicks reads as drift\n");
+    std::printf("0.6.3: real drift with flicks reads as drift\n");
     How vd;
     vd.dt = 0.014;
     vd.pairs = true;
@@ -1294,8 +1294,8 @@ int main(int argc, char** argv) {
     std::printf("        right: %d flicks made (%d reports), %.0f found\n", right.flicks, right.flicked, double(R.flicks.size()));
     std::printf("        \"%s\"\n", R.verdict.c_str());
     for (const std::string& l : R.lines) std::printf("        \"%s\"\n", l.c_str());
-    check(L.drifts && L.p.on && L.flicky, "J4, 0.6.3: a stick that rests in the middle but flicks reads as drift: " + L.verdict);
-    check(R.drifts && R.p.on && R.flicky, "J4, 0.6.3: and so does the other one: " + R.verdict);
+    check(L.drifts && L.p.on && L.flicky, "0.6.3: a stick that rests in the middle but flicks reads as drift: " + L.verdict);
+    check(R.drifts && R.p.on && R.flicky, "0.6.3: and so does the other one: " + R.verdict);
     check(L.offset < 0.02f && R.offset < 0.02f, f2("both rest in the middle (%.3f, %.3f), so it's the flicks that count", L.offset, R.offset));
     check(L.flicks.size() == size_t(left.flicks) && R.flicks.size() == size_t(right.flicks) && right.flicks >= 1,
           f2("every flick is found, and nothing else: %.0f on the left, %.0f on the right", double(L.flicks.size()), double(R.flicks.size())));
@@ -1318,7 +1318,7 @@ int main(int argc, char** argv) {
     check(drift::any(L.fl) && L.fl.big == drift::kHoldBig && L.fl.most == drift::kHoldMost, f2("the driver is told to hold back jumps of %.2f or more, for %.0f reports at most", L.fl.big, L.fl.most));
     check(L.lines.size() <= 7 && R.lines.size() <= 7, "and it's few enough lines to fit beside the stick");
 
-    std::printf("J4, 0.6.3: a flick is held back live\n");
+    std::printf("0.6.3: a flick is held back live\n");
     for (int h = 0; h < 2; ++h) {
       WornStick s = j4Stick(h == 1);
       s.rng.seed(77 + h);
@@ -1332,8 +1332,8 @@ int main(int argc, char** argv) {
       const Live now = liveRun(s, F.p, F.fl, 4, 300);
       std::printf("        %s: %d flick reports; the game jumps up to %.2f unfixed, %.2f with 0.6.3's fix, %.3f now; held %d of %d other reports\n",
                   h ? "right" : "left", now.flickReports, raw.worstOut, old.worstOut, now.worstOut, now.held, now.reports);
-      check(now.flickReports >= 5 && raw.worstOut > 0.2f && old.worstOut > 0.2f, f2("J4, 0.6.3: unfixed and with 0.6.3's fix the game sees the flicks (%.2f, %.2f)", raw.worstOut, old.worstOut));
-      check(now.worstOut < 0.05f, f2("J4, 0.6.3: a flick is held back live: the game moves %.3f at most on one", now.worstOut));
+      check(now.flickReports >= 5 && raw.worstOut > 0.2f && old.worstOut > 0.2f, f2("0.6.3: unfixed and with 0.6.3's fix the game sees the flicks (%.2f, %.2f)", raw.worstOut, old.worstOut));
+      check(now.worstOut < 0.05f, f2("0.6.3: a flick is held back live: the game moves %.3f at most on one", now.worstOut));
       check(now.counted > 0, f2("and they're counted: %.0f", double(now.counted)));
       check(now.held * 20 < now.reports, f2("the stick isn't held up elsewhere: %.0f reports of %.0f", double(now.held), double(now.reports)));
     }

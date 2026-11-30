@@ -293,7 +293,7 @@ vr::EVROverlayError OverlayUploader::upload(vr::VROverlayHandle_t o, const uint8
   return vr::VROverlay()->SetOverlayTexture(o, &tex);
 }
 
-// Here upload() finishes each picture itself, which the Steam Frame has always been fine with (J4, 2026-11-14).
+// Here upload() finishes each picture itself, which the Steam Frame has always been fine with (2026-11-14).
 void OverlayUploader::pump() {}
 bool OverlayUploader::waiting() const { return false; }
 OverlayUploader::Stats OverlayUploader::takeStats() { return Stats{}; }

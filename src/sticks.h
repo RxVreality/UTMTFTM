@@ -1,4 +1,4 @@
-// The stick drift page's own logic (J4, 14 November; the page lives in the Decaf tab, J4's pick of two drafts). It runs the
+// The stick drift page's own logic (14 November; the page lives in the Decaf tab, my pick of two drafts). It runs the
 // stick check, keeps what each controller's check found in drift.json, and hands the driver the numbers to fix each stick
 // with (DriftChannel in live.h, maths in drift.h). No VR calls: main.cpp tells it which controller is in each hand, and the
 // tests hand it made-up ones, so the whole check can be run offline.
@@ -27,7 +27,7 @@ struct Saved {
   std::vector<std::string> lines;
 };
 
-// The check's lines with "Jumps at 2 spots:" / "left and down." said as how many times instead (a draft, J4 to pick).
+// The check's lines with "Jumps at 2 spots:" / "left and down." said as how many times instead (a draft, for me to pick).
 std::vector<std::string> flickWords(const std::vector<std::string>& lines, int flicks);
 
 class Drift {

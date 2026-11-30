@@ -1,5 +1,5 @@
 // Tries the overlay picture hand-over (src/d3dupload.cpp) against the real SteamVR with its null headset, first with the graphics card idle,
-// then with a pretend heavy game keeping the card busy, which is what Pavlov did on J4's PC (2026-11-14: a bubble picture took 18-54 ms
+// then with a pretend heavy game keeping the card busy, which is what Pavlov did on my PC (2026-11-14: a bubble picture took 18-54 ms
 // there, 6 ms in a light game, and the whole program stalled up to 2.3 s). It hands over pictures the way the program does, 60 a second,
 // the old way (TextureType_DirectX: SteamVR copies on our device and we wait) and the new way (shared textures, never waiting), and
 // measures what each costs the loop, how long each picture takes to reach SteamVR, and whether SteamVR ends up holding the newest one.

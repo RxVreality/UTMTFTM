@@ -57,7 +57,7 @@ int main() {
     check(read(shown(m.steps, true)) == read(shown(m.steps, false)), "a touch on the way to a press isn't worth a step of its own");
     check(!hasBareTouches(m.steps), "so there's no choice to offer about touches");
 
-    // Your own timing is the normal setting. J4, 7 November: "Quick is too quick."
+    // Your own timing is the normal setting. 7 November: "Quick is too quick."
     check(m.asRecorded, "a new one plays the way you did it");
     // G HUB's default: the same gap between all of them. Recorded timing has to carry over the touches that were dropped.
     m.asRecorded = false;

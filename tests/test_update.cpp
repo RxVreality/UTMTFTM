@@ -1,6 +1,6 @@
 // The updater, with no network: versions, GitHub's real answer for v0.6.0, the checksum, and a whole check and update
 // against a pretend GitHub. On Windows that ends at the web browser; the Frame fetches and installs. Also that the Windows
-// program has nothing left of 0.6.1's hidden curl or silent install (J4, 15 November, after MMeNDtal's Trojan warning).
+// program has nothing left of 0.6.1's hidden curl or silent install (15 November, after MMeNDtal's Trojan warning).
 // UTMTFTM_TEST_NET=1 also asks the real GitHub, and on Windows proves the check starts no other program.
 #include <cstdio>
 #include <cstdlib>
@@ -245,7 +245,7 @@ int main(int, char** argv) {
   }
 
   {
-    // A check that couldn't reach GitHub tries again soon, because a Frame starts UTMTFTM before its Wi-Fi is back (J4's,
+    // A check that couldn't reach GitHub tries again soon, because a Frame starts UTMTFTM before its Wi-Fi is back (mine,
     // 14 November), then every six hours again once one gets through. Each tick waits for the check it started to finish.
     Updater u(work.u8string());
     int asked = 0;

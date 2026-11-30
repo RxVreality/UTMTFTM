@@ -1,10 +1,10 @@
-# Closes what run.ps1 opened, whatever became of run.ps1. The PC's guard takes any SteamVR for J4 playing, keeps whatever started
+# Closes what run.ps1 opened, whatever became of run.ps1. The PC's guard takes any SteamVR for me playing, keeps whatever started
 # it, and cuts the gate's holder the moment the check program ends. So run.ps1 can't be relied on to reach its own clean-up, and a
 # SteamVR left running holds up every other job on the PC. This runs apart from it, so the guard leaves it alone.
 param([int]$CheckPid, [int]$Owner, [string]$Rt, [string]$Gate, [string]$Started)
 $ErrorActionPreference = 'Continue'
 $out = "$Rt\result.txt"
-$steamvr = 'C:\Program Files (x86)\Steam\steamapps\common\SteamVR'
+$steamvr = @('F:\SteamLibrary\steamapps\common\SteamVR', 'C:\Program Files (x86)\Steam\steamapps\common\SteamVR') | Where-Object { Test-Path "$_\bin\win64\vrserver.exe" } | Select-Object -First 1
 $since = [datetime]::Parse($Started)
 
 $check = Get-Process -Id $CheckPid -ErrorAction SilentlyContinue

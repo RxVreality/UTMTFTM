@@ -19,10 +19,10 @@ constexpr float kEdgeEnough = 0.95f;   // step 2: this much of the edge traced
 constexpr size_t kTrail = 40;          // dots in the picture's trail
 constexpr double kTrailEvery = 0.05;   // one every 50 ms
 constexpr float kLearnedMax = 0.25f;   // how far learning while you play may ever take the middle from where the check found it
-// Draft B (0.6.4): the stick's picture also marks where it jumps. False: draft A, the two lines of text only. J4 picked A.
+// Draft B (0.6.4): the stick's picture also marks where it jumps. False: draft A, the two lines of text only. I picked A.
 constexpr bool kFlickMarks = false;
 // Say how many times it jumped, not where from (where they start moves about from one go round to the next), and say along
-// the bottom that the ring shows every jump and the solid dot is what games get. J4 picked this over the page as it was,
+// the bottom that the ring shows every jump and the solid dot is what games get. I picked this over the page as it was,
 // 20 November ("New wording"). False: the page as it was.
 constexpr bool kFlickWords = true;
 

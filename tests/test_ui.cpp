@@ -79,7 +79,7 @@ int main(int argc, char** argv) {
     CHECK(dashKey(m) != dashKey(m2));
   }
 
-  // The Windows beta tag (J4, 14 November, picked draft A of two): a BETA tag after the name on every page's header on
+  // The Windows beta tag (14 November, picked draft A of two): a BETA tag after the name on every page's header on
   // Windows, none on the Frame. Checked by looking for its yellow after the name, none under it, and that it stays clear of
   // the tabs (they start at x 456).
   {
@@ -155,7 +155,7 @@ int main(int argc, char** argv) {
       CHECK(inBounds(b, cv));
       CHECK(decafKey(pointing) != decafKey(m));
 
-      // ---- a newer version: the bottom line (J4's pick of two drafts, 14 November) in each of its states, and the Update page
+      // ---- a newer version: the bottom line (my pick of two drafts, 14 November) in each of its states, and the Update page
       {
         DashModel hands;
         hands.game = "Pavlov";
@@ -200,8 +200,8 @@ int main(int argc, char** argv) {
         need.why = "SteamVR's last update changed how bindings reload. Live changes need 0.6.2.";
         drawUpdate(cv, need, ub);
         cv.savePNG(out + "/update_page_needed.png");
-        // Windows only asks; the web browser fetches and you open the installer (J4, 15 November, after MMeNDtal's Trojan
-        // warning on 0.6.1). J4 picked Download of two drafts. Before and after the button, and the Frame's own one-tap update.
+        // Windows only asks; the web browser fetches and you open the installer (15 November, after MMeNDtal's Trojan
+        // warning on 0.6.1). I picked Download of two drafts. Before and after the button, and the Frame's own one-tap update.
         const auto apart = [](const std::vector<Button>& b) {
           for (size_t i = 0; i < b.size(); ++i)
             for (size_t j = i + 1; j < b.size(); ++j) {
@@ -256,7 +256,7 @@ int main(int argc, char** argv) {
       }
 
       {
-        // The strength slider (J4, 14 November), at a few places, and held.
+        // The strength slider (14 November), at a few places, and held.
         DecafModel slider = m;
         slider.level = 1;
         for (int pct : {25, 50, 100, 150}) {
@@ -274,7 +274,7 @@ int main(int argc, char** argv) {
           CHECK(bar && sliderValue(*bar, -500, kDecafMinPct, kDecafMaxPct, 5) == 25 && sliderValue(*bar, 5000, kDecafMinPct, kDecafMaxPct, 5) == 150);  // dragged off either end
           CHECK(bar && sliderValue(*bar, bar->x + 14 + (bar->w - 28) * 0.6, kDecafMinPct, kDecafMaxPct, 5) == 100);  // 100% sits 60% along
         }
-        // A game that weights your hands itself, on the lighter start (J4's pick, 14 November).
+        // A game that weights your hands itself, on the lighter start (my pick, 14 November).
         DecafModel heavy = m;
         heavy.game = "Blade & Sorcery";
         heavy.level = 1;
@@ -643,7 +643,7 @@ int main(int argc, char** argv) {
     sc.savePNG(out + "/ghost.png");
   }
 
-  // J4, 16 November: the Windows copy is electric purple with white on it, and the Frame's stays
+  // 16 November: the Windows copy is electric purple with white on it, and the Frame's stays
   // yellow, so the two can't be mixed up when a Frame streams from a PC. Each build starts in its own. The sheet puts the
   // same screens side by side in each look, and each look's screens are saved full size too. The checks: each look's
   // armed bar is its own colour, and what's written on it is black on yellow and white on purple.
@@ -734,7 +734,7 @@ int main(int argc, char** argv) {
     g_betaTag = betaWas;
   }
 
-  // ---- the stick drift page (J4, 14 November), inside the Decaf tab (J4's pick of two drafts), and the check's steps.
+  // ---- the stick drift page (14 November), inside the Decaf tab (my pick of two drafts), and the check's steps.
   // Made-up sticks: the left one rests up and to the left and lands somewhere else each time, the right one's fine.
   {
     unsigned seed = 7;
@@ -841,8 +841,8 @@ int main(int argc, char** argv) {
     push.sticks[0].touched = true;
     shot(push, "drift_after_push.png");
     CHECK(driftKey(push) != driftKey(after));
-    // 0.6.4 (J4, 18 November): sticks that rest in the middle but flick at certain spots. What 0.6.3 said about them, then the
-    // two drafts: A says where it jumps in two lines, B marks the spots on the stick as well. J4 picks.
+    // 0.6.4 (18 November): sticks that rest in the middle but flick at certain spots. What 0.6.3 said about them, then the
+    // two drafts: A says where it jumps in two lines, B marks the spots on the stick as well. I pick.
     {
       DriftModel was = s4;
       for (DriftStick& s : was.sticks) {
@@ -902,6 +902,110 @@ int main(int argc, char** argv) {
       CHECK(sw);
       noOverlap(b, "decaf_with_sticks_switch.png");
       for (auto& x : b) CHECK(x.x >= 0 && x.y >= 0 && x.x + x.w <= cv.w && x.y + x.h <= cv.h);
+    }
+  }
+  // Lying down: its own tab, the full page (my pick, 29 November), every state the bottom line can be in, both heights.
+  {
+    const auto overlapFree = [&](const std::vector<Button>& b, const std::string& what) {
+      for (size_t i = 0; i < b.size(); ++i)
+        for (size_t j = i + 1; j < b.size(); ++j) {
+          const double across = std::min(b[i].x + b[i].w, b[j].x + b[j].w) - std::max(b[i].x, b[j].x), down = std::min(b[i].y + b[i].h, b[j].y + b[j].h) - std::max(b[i].y, b[j].y);
+          if (!(across <= 24 || down <= 2)) { ++fails; printf("FAIL %s: %s and %s are on top of each other\n", what.c_str(), b[i].id.c_str(), b[j].id.c_str()); }
+        }
+    };
+    const auto has = [](const std::vector<Button>& b, const std::string& id) {
+      for (auto& x : b) if (x.id == id) return true;
+      return false;
+    };
+    const auto shot = [&](const LieModel& m, const std::string& name) {
+      Canvas cv(1200, 760);
+      std::vector<Button> b;
+      drawLie(cv, m, b);
+      cv.savePNG(out + "/" + name);
+      for (auto& x : b) CHECK(x.x >= 0 && x.y >= 0 && x.x + x.w <= cv.w && x.y + x.h <= cv.h);
+      overlapFree(b, name);
+      CHECK(has(b, "page_lie") && has(b, "page_hands") && has(b, "close"));
+      return b;
+    };
+    {
+      const std::string d = "lie_";
+      LieModel m;
+      m.game = "Pavlov";
+      m.live = LiveState::Live;
+      m.frame = true;
+      m.show = LieShow::Off;
+      auto b = shot(m, d + "off.png");
+      CHECK(has(b, "lie_on") && has(b, "lie_off"));
+      m.on = true;
+      m.show = LieShow::WaitUpright;
+      b = shot(m, d + "on_waiting.png");
+      CHECK(has(b, "lie_face") && has(b, "lie_sit") && has(b, "lie_stand") && has(b, "lie_cm_m") && has(b, "lie_cm_p"));
+      m.show = LieShow::WaitLying;
+      shot(m, d + "on_lying.png");
+      m.show = LieShow::On;
+      shot(m, d + "on_turned.png");
+      {  // The README's picture: the Frame's own copy, as it looks turned (yellow, no beta tag).
+        const Accent accWas = accent();
+        const bool betaWas = g_betaTag;
+        setAccent(Accent::Yellow);
+        g_betaTag = false;
+        shot(m, d + "readme.png");
+        setAccent(accWas);
+        g_betaTag = betaWas;
+      }
+      LieModel rv = m;
+      rv.show = LieShow::RoomView;
+      shot(rv, d + "room_view.png");
+      CHECK(lieKey(rv) != lieKey(m));  // room view opening redraws the bottom line
+      LieModel fd = m;  // lie-test3 over Steam Link: the Frame's dashboard open, the game upright meanwhile
+      fd.show = LieShow::FrameDash;
+      shot(fd, d + "frame_dashboard_open.png");
+      CHECK(lieKey(fd) != lieKey(m) && lieKey(fd) != lieKey(rv));
+      m.facePending = true;
+      shot(m, d + "face_pending.png");
+      m.facePending = false;
+      m.standing = false;
+      m.eyeCm = 120;
+      shot(m, d + "sitting.png");
+      m.standing = true;
+      m.eyeCm = 200;
+      b = shot(m, d + "tallest.png");
+      for (auto& x : b) if (x.id == "lie_cm_p") CHECK(!x.enabled);  // as tall as it goes
+      m.eyeCm = 160;
+      m.frame = false;
+      m.show = LieShow::StandAside;
+      shot(m, d + "pc_text.png");
+      m.show = LieShow::NeedsRestart;
+      shot(m, d + "needs_restart.png");
+      m.game.clear();
+      m.live = LiveState::NoGame;
+      m.show = LieShow::NoHead;
+      shot(m, d + "no_game_no_head.png");
+      LieModel h = m;
+      h.hover = "lie_face";
+      CHECK(lieKey(h) != lieKey(m));  // the laser on a button redraws the page
+      LieModel e = m;
+      e.eyeCm = 165;
+      CHECK(lieKey(e) != lieKey(m));
+    }
+    // The other pages' tabs have room for the fifth one, a long game name included.
+    {
+      Canvas cv(1200, 760);
+      DecafModel dm;
+      dm.game = "The Light Brigade: Definitive Edition";
+      dm.live = LiveState::Live;
+      std::vector<Button> b;
+      drawDecaf(cv, dm, b);
+      cv.savePNG(out + "/lie_tabs_on_decaf.png");
+      CHECK(has(b, "page_lie"));
+      overlapFree(b, "lie_tabs_on_decaf.png");
+      DashModel hm;
+      hm.game = dm.game;
+      hm.live = LiveState::Live;
+      drawDashboard(cv, hm, b);
+      cv.savePNG(out + "/lie_tabs_on_hands.png");
+      CHECK(has(b, "page_lie"));
+      overlapFree(b, "lie_tabs_on_hands.png");
     }
   }
   printf("%s (%d failures)\n", fails ? "FAILED" : "PASSED", fails);

@@ -168,7 +168,7 @@ constexpr size_t kDecafAt = 64 * 1024;
 // ---------------------------------------------------------------- placing a hand
 // While one hand drags the other's in-game hand, the driver moves the held one itself, on each of its own poses, from where
 // the holding hand is right then. Nothing waits on the overlay, whose drawing took 40 ms a frame over Virtual Desktop and
-// made placing lag (J4, 14 November). The overlay still works the offset out for itself, to show and to save.
+// made placing lag (14 November). The overlay still works the offset out for itself, to show and to save.
 constexpr uint32_t kDragMagic = 0x31475244;  // "DRG1": the driver that's loaded can do this
 
 struct DragChannel {
@@ -194,7 +194,7 @@ struct DriftSettings {  // one stick, the same layout as drift::Params. All zero
   float cx, cy, dead, gate, learnPerSec, learnMax;
   float reach[kDriftDirs];
 };
-// 0.6.4 (J4, 18 and 20 November): whether each stick's flicks are held back, and how. The same layout as drift::Flicks. All
+// 0.6.4 (18 and 20 November): whether each stick's flicks are held back, and how. The same layout as drift::Flicks. All
 // zeros: no flicks held back.
 struct FlickSettings {
   uint32_t on;
@@ -236,6 +236,34 @@ struct DriftChannel {
 // Its own fixed place, past the drag channel with room to spare, for the same reasons as Decaffeinate's.
 constexpr size_t kDriftAt = kDragAt + 256;
 
+// ---------------------------------------------------------------- lying down (liedown.h)
+// The whole world turned, every device and the headset too: world' = turn * world. SteamVR keeps its play space level and
+// drops any tilt it's given (measured on the real SteamVR, 29 November), so the turn has to be in the poses themselves.
+// The overlay writes the turn and counts beat up on every pass of its loop. The driver turns every pose while on is 1 and
+// the beat keeps moving, so a turn never outlives the overlay by more than a few seconds. It also reports the headset as
+// tracked, before the turn, so the overlay can tell how you're really lying.
+constexpr uint32_t kLieMagic = 0x3145494C;  // "LIE1": the driver that's loaded can turn the world
+constexpr float kLieBeatSecs = 5.f;          // the beat stopped this long: the overlay's gone, so stop turning
+struct LieChannel {
+  std::atomic<uint32_t> magic;    // the driver writes kLieMagic once it's loaded
+  std::atomic<uint32_t> seq;      // seqlock over on and the turn. The overlay writes
+  uint32_t on;                    // 1: turn every device. 0, as in a zeroed or older file: leave them alone
+  float pos[3];                   // the turn: translation in metres, raw tracking space
+  float rot[4];                   // and rotation, x y z w
+  std::atomic<uint32_t> beat;     // the overlay counts this up while it's running
+  std::atomic<uint32_t> headSeq;  // seqlock over the headset's pose. The driver writes. 0: none yet
+  // Frames a streaming headset's driver was handed with the turn taken back out of their head pose (Steam Link on Windows),
+  // so its own late shift of the picture matches the real head. Counts up while that's working. Was unused and always 0.
+  std::atomic<uint32_t> framesFixed;
+  float headPos[3];               // the headset as tracked, before the turn, raw tracking space
+  float headRot[4];               // x y z w
+  std::atomic<uint64_t> turned;   // poses turned: a moving count means it's working
+  // A Steam Frame streaming to this PC has its dashboard open (vrlinkdash.h). The driver writes it, and doesn't turn
+  // anything while it's 1, so the PC's panels land where the Frame put them. 0: shut, no such headset, or an older driver.
+  std::atomic<uint32_t> remoteDash;
+};
+constexpr size_t kLieAt = kDriftAt + 32 * 1024;
+
 struct Shared {
   DriverChannel driver;
   // After driver, so an older driver that's still loaded never sees it. Its magic says whether this one is really there.
@@ -246,6 +274,8 @@ struct Shared {
   DragChannel drag;
   unsigned char room3[kDriftAt - kDragAt - sizeof(DragChannel)];  // for placing to grow into
   DriftChannel drift;
+  unsigned char room4[kLieAt - kDriftAt - sizeof(DriftChannel)];  // for stick drift to grow into
+  LieChannel lie;
 };
 
 // Two programs read this file, and a torn or misaligned atomic faults on ARM rather than just misbehaving.
@@ -260,6 +290,8 @@ static_assert(sizeof(DriftSettings) == 60 && sizeof(DriftSample) == 28 && offset
               offsetof(DriftChannel, ring) == 208 && offsetof(Shared, drift) == kDriftAt, "the file layout changed");
 static_assert(sizeof(FlickSettings) == 32 && offsetof(DriftChannel, flickMagic) == 208 + sizeof(DriftSample) * 2 * kDriftRing &&
               offsetof(DriftChannel, flick) == 28896 && sizeof(DriftChannel) == 28960, "the file layout changed");
+static_assert(offsetof(LieChannel, beat) == 40 && offsetof(LieChannel, framesFixed) == 48 && offsetof(LieChannel, headPos) == 52 && offsetof(LieChannel, turned) == 80 && offsetof(LieChannel, remoteDash) == 88 && sizeof(LieChannel) == 96 &&
+              offsetof(Shared, lie) == kLieAt, "the file layout changed");
 static_assert(sizeof(WireLink) == 56 && offsetof(InputTable, link) == 16 + sizeof(WireMacro) * kMaxMacros + sizeof(WireRoute) * kMaxRoutes + sizeof(WireChord) * kMaxChords, "links go after everything that was there before");
 static_assert(sizeof(std::atomic<uint32_t>) == sizeof(uint32_t), "features sits where a plain number was");
 

@@ -314,7 +314,7 @@ int main() {
         CHECK(same(learned, grip, 1e-3f), "no driver: grip frame learned from the poses");
       }
       {
-        // J4, 14 November: placing takes the offset back off SteamVR's own predicted pose, so the hand being dragged
+        // 14 November: placing takes the offset back off SteamVR's own predicted pose, so the hand being dragged
         // is where the game draws it, not where the driver last heard it was.
         ControllerPoses H;
         H.valid = H.gripValid = true;
@@ -346,7 +346,7 @@ int main() {
     Store fresh;
     CHECK(fresh.decafPct("anything") == 100, "nothing saved: the step as tested");
 
-    // Games that weight your hands themselves start lighter (J4, 14 November), from the real list.
+    // Games that weight your hands themselves start lighter (14 November), from the real list.
     Store w;
     // Read from beside this test, the way the program reads it from beside itself, so the Frame test kit (which has no
     // source folder) finds it too. Before 0.6.2 this was the build machine's source path: 7 false failures on the headset.

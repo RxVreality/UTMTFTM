@@ -83,7 +83,7 @@ void applyAccent() {
   } else {
     SIGNAL = {0.749, 0.0, 1.0};          // #bf00ff
     SIGNAL_TEXT = {0.839, 0.361, 1.0};   // #d65cff
-    ON_SIGNAL = {1.0, 1.0, 1.0};         // white on it: J4 picked it over black, 16 November
+    ON_SIGNAL = {1.0, 1.0, 1.0};         // white on it: I picked it over black, 16 November
     MARK_SHADE = {0.45, 0.0, 0.60};
   }
 }
@@ -488,7 +488,7 @@ static UpdateNote g_update;
 void setUpdateNote(const UpdateNote& n) { g_update = n; }
 std::string updateNoteKey() { return "u" + std::to_string(int(g_update.kind)) + g_update.version; }
 
-// A newer version, on the line along the bottom of every page, with an Update button: J4's pick of two drafts, 14 November.
+// A newer version, on the line along the bottom of every page, with an Update button: my pick of two drafts, 14 November.
 // It takes the place of a page's plain help words only. What you just did, warnings and choices still come first.
 static bool updateLine(cairo_t* c, std::vector<Button>& btn, double L, double R, double baseY) {
   std::string words;
@@ -517,10 +517,16 @@ static void pageHeader(cairo_t* c, std::vector<Button>& btn, int width, const st
     caps(c, x + w / 2 - 2, y + 19, 15, "Beta", SIGNAL_TEXT, 1, 1, 2.0);
   }
   label(c, L + 95, 82, 15, "Use the medium to fix the medium");
-  const int nTabs = 4;
-  const double tabX = 456, tabY = 34, tabH = 42, tabW = 104, tabD = tabH * kLean;
-  const struct { DashPage p; const char* id; const char* name; } tabs[4] = {
-      {DashPage::Hands, "page_hands", "Hands"}, {DashPage::Bindings, "page_bindings", "Bindings"}, {DashPage::Combos, "page_combos", "Combos"}, {DashPage::Decaf, "page_decaf", "Decaf"}};
+  // Lying down got a tab of its own (29 November), so they're a little narrower than the four were.
+  const int nTabs = 5;
+  const double tabX = 456, tabY = 34, tabH = 42, tabW = 90, tabD = tabH * kLean;
+  const struct { DashPage p; const char* id; const char* name; } tabs[5] = {
+      {DashPage::Hands, "page_hands", "Hands"}, {DashPage::Bindings, "page_bindings", "Bindings"}, {DashPage::Combos, "page_combos", "Combos"},
+      {DashPage::Decaf, "page_decaf", "Decaf"}, {DashPage::Lie, "page_lie", "Lie down"}};
+  // One size for every tab's name, the biggest that lets the longest fit.
+  double tabText = 16;
+  for (const auto& t : tabs)
+    while (tabText > 11 && capsW(c, t.name, tabText, 1.2) > tabW - tabD - 12) tabText -= 0.5;
   for (int i = 0; i < nTabs; ++i) {
     const double x = tabX + i * (tabW - tabD + 3);
     // Macros are part of Combos, and stick drift is part of Decaf.
@@ -528,7 +534,7 @@ static void pageHeader(cairo_t* c, std::vector<Button>& btn, int width, const st
     if (on) slab(c, x, tabY, tabW, tabH, PAPER);
     else frame(c, x, tabY, tabW, tabH, PAPER, 0.45, 2);
     fxOver(c, x, tabY, tabW, tabH, tabs[i].id, true, on);
-    caps(c, x + tabW / 2, tabY + 27, 16, tabs[i].name, on ? INK : PAPER, 1, 1, 1.2);
+    caps(c, x + tabW / 2, tabY + 21 + tabText * 0.36, tabText, tabs[i].name, on ? INK : PAPER, 1, 1, 1.2);
     btn.push_back({i == 0 ? x : x + tabD / 2, tabY, tabW - tabD / 2, tabH, tabs[i].id});
   }
   if (confirmClose) button(c, btn, R - 214, 30, 214, 46, "close", "Tap again to close", Danger);
@@ -553,7 +559,9 @@ static void pageHeader(cairo_t* c, std::vector<Button>& btn, int width, const st
   }
   if (live == LiveState::Live || live == LiveState::NextLaunch) {
     const bool on = live == LiveState::Live;
-    const double w = caps(c, right, 77, 15, on ? "Live in game" : "Applies next launch", PAPER, 1, 2);
+    // With five tabs there's less room up here: the words shrink to fit rather than run into the last tab.
+    const double room = right - (tabX + nTabs * tabW - (nTabs - 1) * tabD + 12) - 24;
+    const double w = caps(c, right, 77, 15, on ? "Live in game" : "Applies next launch", PAPER, 1, 2, 1.4, room);
     lamp(c, right - w - 24, 65, 12, on ? LIVE : SIGNAL);
   }
   hline(c, L, R, 98, PAPER, 0.9, 2);
@@ -925,7 +933,7 @@ void drawDecaf(Canvas& cv, const DecafModel& m, std::vector<Button>& btn) {
            {{"scope_game", "This game", m.saveForGame && !m.game.empty(), !m.game.empty()}, {"scope_global", "All games", !m.saveForGame || m.game.empty(), true}}, 21);
 
   if (m.level > 0) {
-    // How much of the step: a slider, tapped or dragged with the laser (MMeNDtal's fine tune idea; J4 asked for a slider,
+    // How much of the step: a slider, tapped or dragged with the laser (MMeNDtal's fine tune idea; I asked for a slider,
     // 14 November). The bar goes from 25% to 150%, with 100%, the step as tested, marked.
     const double fy = 632, fh = 56, ty = fy + 22;
     label(c, L, fy + 29, 16, "Strength");
@@ -963,7 +971,7 @@ void drawDecaf(Canvas& cv, const DecafModel& m, std::vector<Button>& btn) {
     text(c, L + 28, baseY, 20, m.status, true, PAPER, 1, 0, R - L - 28);
   } else if (m.ready && updateLine(c, btn, L, R, baseY)) {
   } else if (m.ready && !m.weightNote.empty() && m.level > 0) {
-    // A game that weights your hands, or smooths aim, itself: Decaf's lag adds to the game's own (J4's pick, 14 November).
+    // A game that weights your hands, or smooths aim, itself: Decaf's lag adds to the game's own (my pick, 14 November).
     lamp(c, L, baseY - 14, 14, m.weightMaybe ? SIGNAL : PAPER);
     text(c, L + 28, baseY, 19, m.weightNote, true, PAPER, 1, 0, R - L - 28);
   } else {
@@ -2005,7 +2013,7 @@ std::string guideKey(const GuideModel& m) {
 
 static double flash(double t) { return 0.5 - 0.5 * std::cos(2 * M_PI * t); }
 
-// Rings spreading out from a button, the way J4 asked for the buttons to flash.
+// Rings spreading out from a button, the way I asked for the buttons to flash.
 static void ripple(cairo_t* c, double x, double y, double t) {
   for (double k : {0.0, 0.5}) {
     const double u = std::fmod(t + k, 1.0), r = 6 + 13 * u;
@@ -2354,7 +2362,7 @@ void drawUpdate(Canvas& cv, const UpdateModel& m, std::vector<Button>& btn) {
   const bool done = m.step == UpdateModel::Installed;
   const std::string setup = "UTMTFTM-Setup-" + m.latest + ".exe";
 
-  // Windows, after the button: what to do on the desktop, in place of what's new. J4 picked this of two drafts
+  // Windows, after the button: what to do on the desktop, in place of what's new. I picked this of two drafts
   // (15 November): Download hands the installer itself to the web browser, rather than the release's page.
   if (m.windows && m.step == UpdateModel::Opened) {
     text(c, L, 138, 27, m.error.empty() ? "Sent to your web browser" : "Your web browser didn't open this time", true, PAPER);
@@ -2434,6 +2442,205 @@ void drawUpdate(Canvas& cv, const UpdateModel& m, std::vector<Button>& btn) {
   } else {
     text(c, L, baseY, 19, "Now and then it asks GitHub which version is newest, the way a browser opens a page. No account, and nothing else.", false, DIM, 1, 0, R - L);
   }
+  g_hover = g_down = nullptr;
+}
+
+// ---------------------------------------------------------------- lying-down page
+std::string lieKey(const LieModel& m) {
+  return m.game + "|" + std::to_string((int)m.live) + "|" + std::to_string(m.on) + std::to_string((int)m.show) + std::to_string(m.standing) + "," +
+         std::to_string(m.eyeCm) + std::to_string(m.facePending) + std::to_string(m.frame) + std::to_string(m.confirmClose) +
+         "|" + m.status + std::to_string(m.statusWarn) + std::to_string(m.statusGood) + "|" + updateNoteKey() + "|fx:" + m.hover + "," + m.down;
+}
+
+// A thick line with round ends: bodies, arms and legs in the picture.
+static void limb(cairo_t* c, double x0, double y0, double x1, double y1, double w, RGB k, double a = 1) {
+  set(c, k, a);
+  cairo_set_line_width(c, w);
+  cairo_set_line_cap(c, CAIRO_LINE_CAP_ROUND);
+  cairo_move_to(c, x0, y0);
+  cairo_line_to(c, x1, y1);
+  cairo_stroke(c);
+  cairo_set_line_cap(c, CAIRO_LINE_CAP_BUTT);
+}
+static void disc(cairo_t* c, double x, double y, double r, RGB k) {
+  set(c, k);
+  cairo_new_sub_path(c);
+  cairo_arc(c, x, y, r, 0, 2 * 3.14159265358979);
+  cairo_fill(c);
+}
+static void dashed(cairo_t* c, double x0, double y0, double x1, double y1, RGB k, double a = 1) {
+  const double d[2] = {8, 7};
+  set(c, k, a);
+  cairo_set_line_width(c, 2);
+  cairo_set_dash(c, d, 2, 0);
+  cairo_move_to(c, x0, y0);
+  cairo_line_to(c, x1, y1);
+  cairo_stroke(c);
+  cairo_set_dash(c, nullptr, 0, 0);
+}
+// An arrow in the accent: which way "straight ahead" is.
+static void aheadArrow(cairo_t* c, double x0, double y0, double x1, double y1) {
+  const double dx = x1 - x0, dy = y1 - y0, n = std::sqrt(dx * dx + dy * dy), ux = dx / n, uy = dy / n, head = 16;
+  limb(c, x0, y0, x1 - ux * head * 0.8, y1 - uy * head * 0.8, 5, SIGNAL_TEXT);
+  set(c, SIGNAL_TEXT);
+  cairo_move_to(c, x1, y1);
+  cairo_line_to(c, x1 - ux * head - uy * head * 0.6, y1 - uy * head + ux * head * 0.6);
+  cairo_line_to(c, x1 - ux * head + uy * head * 0.6, y1 - uy * head - ux * head * 0.6);
+  cairo_close_path(c);
+  cairo_fill(c);
+}
+
+// What it does, as a picture: you lying on a bed in your room looking at the ceiling, and you upright in the game looking
+// ahead. The accent arrow is straight ahead in both. The game's floor is beyond your feet in the room, under you in the game.
+static void lieScene(cairo_t* c, double x, double y, double w, double h, bool standing) {
+  frame(c, x, y, w, h, LINE, 1, 2);
+  const double half = w / 2, bot = y + h - 46;
+  // ---- in your room
+  const double rx = x + 30, rw = half - 56;
+  dashed(c, rx, y + 34, rx + rw, y + 34, DIM, 0.8);
+  label(c, rx + rw, y + 26, 13, "Ceiling", DIM, 2);
+  const double bedY = bot - 26;
+  slab(c, rx, bedY, rw * 0.84, 22, FAINT);
+  const double hx = rx + 26, hy = bedY - 20;  // the head on the pillow
+  limb(c, hx + 20, hy + 6, hx + rw * 0.44, hy + 8, 16, PAPER);         // body
+  limb(c, hx + rw * 0.44, hy + 8, hx + rw * 0.74, hy + 10, 12, PAPER);  // legs
+  limb(c, hx + rw * 0.20, hy + 2, hx + rw * 0.34, hy - 4, 9, PAPER);   // an arm resting on the chest
+  disc(c, hx, hy, 15, PAPER);
+  slab(c, hx - 13, hy - 22, 26, 9, PAPER);                              // the headset, facing up
+  aheadArrow(c, hx, hy - 30, hx, y + 50);
+  // the game's floor: beyond your feet
+  const double gx = rx + rw * 0.94;
+  dashed(c, gx, y + 74, gx, bedY + 22, SIGNAL_TEXT, 0.9);
+  label(c, gx + 4, y + 66, 13, "Game floor", SIGNAL_TEXT, 2);
+  caps(c, x + half / 2, y + h - 16, 15, "In your room", DIM, 1, 1, 1.6);
+  // ---- between
+  set(c, PAPER, 0.8);
+  cairo_set_line_width(c, 3);
+  cairo_move_to(c, x + half - 8, y + h / 2 - 22);
+  cairo_line_to(c, x + half + 8, y + h / 2 - 8);
+  cairo_line_to(c, x + half - 8, y + h / 2 + 6);
+  cairo_stroke(c);
+  // ---- in the game
+  const double gx0 = x + half + 26, gw = half - 52;
+  hline(c, gx0, gx0 + gw, bot, SIGNAL_TEXT, 0.9, 3);
+  label(c, gx0 + gw, bot - 10, 13, "Floor", SIGNAL_TEXT, 2);
+  const double px = gx0 + gw * 0.30;
+  double py;
+  if (standing) {
+    py = bot - 150;  // the head
+    limb(c, px, py + 18, px, py + 92, 16, PAPER);
+    limb(c, px, py + 92, px - 10, bot - 6, 12, PAPER);
+    limb(c, px, py + 92, px + 10, bot - 6, 12, PAPER);
+    limb(c, px, py + 34, px + 26, py + 74, 9, PAPER);
+  } else {
+    py = bot - 112;
+    const double hip = bot - 44;
+    slab(c, px - 22, hip + 8, 48, bot - hip - 8, FAINT);  // a seat
+    limb(c, px, py + 18, px, hip, 16, PAPER);
+    limb(c, px, hip, px + 40, hip, 12, PAPER);
+    limb(c, px + 40, hip, px + 44, bot - 6, 12, PAPER);
+    limb(c, px, py + 34, px + 30, py + 62, 9, PAPER);
+  }
+  disc(c, px, py, 15, PAPER);
+  slab(c, px + 7, py - 12, 11, 22, PAPER);
+  aheadArrow(c, px + 30, py, gx0 + gw, py);
+  label(c, gx0 + gw, py - 16, 13, "Straight ahead", SIGNAL_TEXT, 2);
+  caps(c, x + half + half / 2, y + h - 16, 15, "In the game", DIM, 1, 1, 1.6);
+}
+
+// Your height in the game: sitting or standing, and a few centimetres either way.
+static void lieHeight(cairo_t* c, std::vector<Button>& btn, const LieModel& m, double L, double R, double y) {
+  const double lw = label(c, L, y + 34, 16, "Your height in the game");
+  const double sx = L + lw + 20;
+  segments(c, btn, sx, y, 330, 54, {{"lie_sit", "Sitting", !m.standing, true}, {"lie_stand", "Standing", m.standing, true}}, 20);
+  const double bw = 54, px = R - bw, ax = px - 170;
+  label(c, ax - 18, y + 34, 16, "Eye height", DIM, 2);
+  const bool canDown = m.eyeCm > 90, canUp = m.eyeCm < 200;
+  btn.push_back({ax, y, bw, 54, "lie_cm_m", canDown});
+  frame(c, ax, y, bw, 54, canDown ? PAPER : FAINT, canDown ? 0.7 : 0.5, 2);
+  fxOver(c, ax, y, bw, 54, "lie_cm_m", canDown);
+  glyph(c, ax + bw / 2 - 2, y + 27, 9, Glyph::Down, canDown ? PAPER : FAINT);
+  text(c, (ax + bw + px) / 2, y + 37, 26, fmt("%.2f", m.eyeCm / 100.0) + " m", true, PAPER, 1, 1);
+  btn.push_back({px, y, bw, 54, "lie_cm_p", canUp});
+  frame(c, px, y, bw, 54, canUp ? PAPER : FAINT, canUp ? 0.7 : 0.5, 2);
+  fxOver(c, px, y, bw, 54, "lie_cm_p", canUp);
+  glyph(c, px + bw / 2 - 2, y + 27, 9, Glyph::Up, canUp ? PAPER : FAINT);
+}
+
+// The line along the bottom: what it's doing now, in words.
+static void lieStatus(cairo_t* c, std::vector<Button>& btn, const LieModel& m, double L, double R, double baseY) {
+  if (!m.status.empty()) {
+    lamp(c, L, baseY - 14, 14, m.statusWarn ? ALERT : m.statusGood ? LIVE : SIGNAL);
+    text(c, L + 28, baseY, 20, m.status, true, PAPER, 1, 0, R - L - 28);
+    return;
+  }
+  const std::string recenter = m.frame ? "hold the Steam button" : "recenter";
+  std::string st;
+  RGB lampK = PAPER;
+  switch (m.show) {
+    case LieShow::Off: break;
+    case LieShow::WaitUpright: st = "Waiting for you to lie down. Then " + recenter + ", and the game turns to match."; lampK = SIGNAL; break;
+    case LieShow::WaitLying:
+      st = m.facePending ? "Close this menu and the game turns to match how you're lying."
+                         : "You're lying down: " + recenter + " or tap Face forward, and the game turns to match.";
+      lampK = SIGNAL;
+      break;
+    case LieShow::On:
+      st = m.facePending ? "Close this menu to face forward again from how you're lying now."
+                         : "On. To go back, sit up and " + recenter + ", or switch it off.";
+      lampK = LIVE;
+      break;
+    case LieShow::StandAside: st = "Streaming from your PC: the PC's UTMTFTM does this. Switch it on there."; lampK = SIGNAL; break;
+    case LieShow::NeedsRestart: st = "The add-on SteamVR has loaded is older. Restart SteamVR once and it's ready."; lampK = ALERT; break;
+    case LieShow::NoHead: st = "The headset isn't tracking right now."; lampK = DIM; break;
+    case LieShow::RoomView: st = "Room view is on, so the game is upright for now. Close room view and it turns back."; lampK = SIGNAL; break;
+    // Over Steam Link the Frame places the PC's panels in your real room, so the game can't stay turned under them.
+    case LieShow::FrameDash: st = "The game is upright while this menu is open, so it sits in front of you. Close it and it turns back."; lampK = SIGNAL; break;
+  }
+  if (st.empty()) {
+    if (updateLine(c, btn, L, R, baseY)) return;
+    text(c, L, baseY, 19, "Off. Games see your room the way it is.", false, DIM, 1, 0, R - L);
+    return;
+  }
+  lamp(c, L, baseY - 14, 14, lampK);
+  text(c, L + 28, baseY, 20, st, true, PAPER, 1, 0, R - L - 28);
+}
+
+void drawLie(Canvas& cv, const LieModel& m, std::vector<Button>& btn) {
+  btn.clear();
+  g_hover = &m.hover;
+  g_down = &m.down;
+  cairo_t* c = cv.c;
+  set(c, INK); cairo_paint(c);
+  const double L = 44, R = cv.w - 44;
+  pageHeader(c, btn, cv.w, m.game, m.live, m.confirmClose, DashPage::Lie);
+  const std::string recenter = m.frame ? "Hold the Steam button to recenter" : "Recenter the way you normally do";
+
+  // The full page: the picture, the switch and how to use it, your height.
+  text(c, L, 138, 27, "Play lying down", true, PAPER);
+  text(c, L, 164, 18, "Turns the whole game to match how you're lying, so lying on your back feels like sitting up. Best when you don't walk around.", false, DIM, 1, 0, R - L);
+  const double py = 190, ph = 292, pw = 540;
+  lieScene(c, L, py, pw, ph, m.standing);
+
+  const double cx = L + pw + 40;
+  segments(c, btn, cx, py, R - cx, 64, {{"lie_off", "Off", !m.on, true}, {"lie_on", "On", m.on, true}}, 24);
+  const std::string steps[3] = {"Switch it on.", "Lie down the way you'll play.", recenter + "."};
+  for (int i = 0; i < 3; ++i) {
+    const double sy = py + 112 + i * 44;
+    slab(c, cx, sy - 24, 36, 32, m.on && i == 0 ? SIGNAL : RAISED);
+    caps(c, cx + 17, sy - 1, 18, std::to_string(i + 1), m.on && i == 0 ? ON_SIGNAL : PAPER, 1, 1, 0);
+    text(c, cx + 52, sy, 19, steps[i], false, PAPER, 1, 0, R - cx - 52);
+  }
+  text(c, cx, py + 262, 17, "Facing the wrong way? Step 3 again.", false, DIM, 1, 0, R - cx - 260);
+  button(c, btn, R - 240, py + 234, 240, 56, "lie_face", m.facePending ? "When you close this" : "Face forward", m.on && !m.facePending ? Primary : Outline, m.on);
+  hline(c, L, R, 506);
+  lieHeight(c, btn, m, L, R, 526);
+  text(c, L, 616, 18, "Sit up and recenter to go back to normal, or switch it off. Looking around works as usual.", false, DIM, 1, 0, R - L);
+  text(c, L, 643, 18, "Games that track your body may think you're standing still. That's fine for most games.", false, DIM, 1, 0, R - L);
+  // Room view lays the cameras over a scan of your room from where SteamVR thinks your head is, so turned, it bends.
+  text(c, L, 670, 18, "While room view is on, the game goes back upright so your room looks right.", false, DIM, 1, 0, R - L);
+  hline(c, L, R, 700);
+  lieStatus(c, btn, m, L, R, 734);
   g_hover = g_down = nullptr;
 }
 

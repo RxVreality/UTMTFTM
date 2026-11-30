@@ -79,7 +79,7 @@ FunctionEnd
 ; Updating with SteamVR running and the add-on loaded: Windows lets a file that's in use be renamed, so the running ones
 ; move aside and the new ones go in where they were. SteamVR uses them from its next start, and nothing is closed.
 ; From 0.6.2 that's what happens when you open this yourself while SteamVR runs and UTMTFTM is already installed: UTMTFTM's
-; Update page only hands this file to the web browser, and you open it, SteamVR open or not (J4, 15 November).
+; Update page only hands this file to the web browser, and you open it, SteamVR open or not (15 November).
 ; /UPDATE: 0.6.1's Update button, which started this itself, out of sight. Kept so 0.6.1 can still update to this.
 ; /NOREGISTER leaves SteamVR's lists alone, for the tests.
 Var Update

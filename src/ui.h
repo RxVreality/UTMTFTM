@@ -28,7 +28,7 @@ struct Canvas {
 };
 
 // The one colour that means "do this". Hi-vis yellow on the Steam Frame, electric purple (#bf00ff, with white on it) on
-// Windows, so the two copies can't be mixed up when a Frame streams from a PC (J4, 16 November). Each build starts with its
+// Windows, so the two copies can't be mixed up when a Frame streams from a PC (16 November). Each build starts with its
 // own; the tests set it to picture either.
 enum class Accent { Yellow, Purple };
 void setAccent(Accent a);
@@ -75,15 +75,15 @@ struct DashModel {
 };
 
 // The pages share the dashboard panel. This says which one's showing.
-enum class DashPage { Hands, Bindings, Combos, Recorded, Decaf, Update, Drift };
+enum class DashPage { Hands, Bindings, Combos, Recorded, Decaf, Update, Drift, Lie };
 
-// The Windows version is a beta, the Frame's isn't (J4, 14 November: the Windows build "is still a work in progress ...
+// The Windows version is a beta, the Frame's isn't (14 November: the Windows build "is still a work in progress ...
 // relative to the native ARM64 Linux one that goes on the Steam Frame"). Every page's header then has a BETA tag after the
-// name: J4 picked that over a line under the name. On by itself on Windows; tests switch it.
+// name: I picked that over a line under the name. On by itself on Windows; tests switch it.
 extern bool g_betaTag;
 
 // ---------------------------------------------------------------- a newer version (src/update.h)
-// Every page's header says when there's one, and tapping it ("update_open") opens the Update page (J4, 14 November).
+// Every page's header says when there's one, and tapping it ("update_open") opens the Update page (14 November).
 struct UpdateNote {
   enum Kind { None, Ready, Needed, Busy, Installed } kind = None;
   std::string version;  // the new one, "0.6.2"
@@ -103,7 +103,7 @@ struct UpdateModel {
   enum Step { Ready, Downloading, Installing, Installed, Opened } step = Ready;
   std::string error;            // the last try failed, in words
   // On Windows UTMTFTM only asks GitHub what's newest. Getting it is your web browser's job, and you open the installer
-  // yourself, as the first time (J4, 15 November): a program that fetches an installer and runs it out of sight is what
+  // yourself, as the first time (15 November): a program that fetches an installer and runs it out of sight is what
   // antivirus programs warn about, and MMeNDtal got a Trojan warning on 0.6.1. The Frame still updates itself.
   bool windows = true;
   std::string hover, down;
@@ -300,7 +300,7 @@ struct DecafModel {
   bool ready = true;        // the driver that's loaded can smooth. If not, SteamVR needs a restart
   DecafHand hands[2];
   int pointHand = -1;       // the hand pointing at the dashboard, which is left as tracked so the laser stays sharp. -1: neither
-  int strength = 100;       // how much of the step, 25 to 150 percent: the slider (MMeNDtal's fine tune idea, J4's slider)
+  int strength = 100;       // how much of the step, 25 to 150 percent: the slider (MMeNDtal's fine tune idea, my slider)
   // This game weights your hands, or smooths aim, itself (input/hand_weights.json), in words. Empty: not that we know of.
   std::string weightNote;
   bool weightMaybe = false;  // only players say so: a yellow lamp, and it says "may"
@@ -313,10 +313,33 @@ struct DecafModel {
 std::string decafKey(const DecafModel& m);
 void drawDecaf(Canvas& cv, const DecafModel& m, std::vector<Button>& buttons);
 
+// ---------------------------------------------------------------- lying-down page
+// Turn the whole game so lying on your back plays like sitting or standing up (liedown.h). Its own tab, and the full page
+// with the picture: my pick of two drafts, 29 November (the other was Quest's one row with a switch).
+// lie::State, for the page. RoomView: turned, and held upright while room view shows (lie::Send). FrameDash: turned, and
+// held upright by the driver while a Steam Frame's dashboard is open over Steam Link (vrlinkdash.h).
+enum class LieShow { Off, WaitUpright, WaitLying, On, StandAside, NeedsRestart, NoHead, RoomView, FrameDash };
+struct LieModel {
+  std::string game;
+  LiveState live = LiveState::NoGame;
+  bool on = false;          // the switch
+  LieShow show = LieShow::Off;
+  bool standing = true;     // your height in the game: standing or sitting
+  int eyeCm = 160;          // that one's eye height
+  bool facePending = false; // Face forward was tapped: it happens when the dashboard shuts
+  bool frame = false;       // the Steam Frame's own copy: "hold the Steam button" is what recenters there
+  std::string status;
+  bool statusWarn = false, statusGood = false;
+  bool confirmClose = false;
+  std::string hover, down;
+};
+std::string lieKey(const LieModel& m);
+void drawLie(Canvas& cv, const LieModel& m, std::vector<Button>& buttons);
+
 // ---------------------------------------------------------------- stick drift page
-// A worn stick that doesn't come back to the middle when you let go (J4, 14 November). The page checks each stick in three
+// A worn stick that doesn't come back to the middle when you let go (14 November). The page checks each stick in three
 // steps, then the driver hides the drift from the game in the button hook. It's in the Decaf tab, behind a Hands / Sticks
-// switch: J4's pick of two drafts (the other was a tab of its own).
+// switch: my pick of two drafts (the other was a tab of its own).
 struct DriftDot { float x, y; };  // a stick position, -1..1, y up
 struct DriftStick {
   bool present = true;            // this hand's controller has a stick
@@ -358,7 +381,7 @@ void drawDrift(Canvas& cv, const DriftModel& m, std::vector<Button>& buttons);
 
 // ---------------------------------------------------------------- guided walkthroughs
 // The Bindings and Combos tabs open on these: one question a step, on a big picture of your own controllers, and only what
-// that step needs (J4, 13 November). The full pages are behind Advanced.
+// that step needs (13 November). The full pages are behind Advanced.
 enum class GuideLook { Plain, Pulse, Armed, Tag, TagPulse, Changed, Faded, Held, Touched };
 struct GuideRow {
   std::string id, name, job;  // "g:right/input/a", "A", "Jump". job empty: the name alone

@@ -1,9 +1,9 @@
-// Checking GitHub for a newer UTMTFTM, so nobody has to go and look for each version by hand (J4, 14 November).
+// Checking GitHub for a newer UTMTFTM, so nobody has to go and look for each version by hand (14 November).
 // Everything that touches the network runs on a thread of its own. The overlay never waits on it.
 //
 // Windows only asks. It asks through Windows' own web library (WinHTTP) inside this program, starts no other program, and
 // never downloads or runs an installer: the Update page hands GitHub's link to your web browser and you open the
-// installer yourself, as the first time (J4, 15 November). 0.6.1 asked through a hidden curl.exe and would have run the
+// installer yourself, as the first time (15 November). 0.6.1 asked through a hidden curl.exe and would have run the
 // installer out of sight, which is what a Trojan downloader does, and MMeNDtal got a Trojan warning on it.
 // The Steam Frame still fetches through curl and updates itself; there's no antivirus on SteamOS to alarm.
 //
