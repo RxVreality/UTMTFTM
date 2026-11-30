@@ -185,7 +185,7 @@ drift::Findings checkStick(WornStick& s, bool hasTouch, Run* keep = nullptr, How
 // November): pushed out down or down and to the left, a report now and then lands up in the middle, near 0.1, 0.45, and the
 // next is back. The right one is made up, a second stick that flicks somewhere else (my real right one doesn't flick): pushed
 // down and to the right, from 70% out, two reports across the middle.
-WornStick j4Stick(bool right) {
+WornStick myStick(bool right) {
   WornStick w;
   w.restX = w.restY = 0;
   w.weak = 0.006f;
@@ -562,7 +562,7 @@ void pageFlicks(const std::string& folder) {
   drv.dc->flickMagic.store(fhlive::kFlickMagic);
   drv.dc->found[0].store(3);
   drv.dc->found[1].store(3);
-  WornStick sticksIn[2] = {j4Stick(false), j4Stick(true)};
+  WornStick sticksIn[2] = {myStick(false), myStick(true)};
   const std::string serials[2] = {"2QTEST0000TEST_Controller_Left", "2QTEST0000TEST_Controller_Right"};
   const bool frames[2] = {false, false};
   sticks::Drift page(dir.u8string());
@@ -1022,7 +1022,7 @@ void realSticks(const std::string& folder) {
       fh::Canvas cv(1200, 760);
       std::vector<fh::Button> b;
       fh::drawDrift(cv, m, b);
-      const std::string name = std::string("drift_j4_") + (draft ? "new" : "now") + (live ? "_live.png" : "_result.png");
+      const std::string name = std::string("drift_mine_") + (draft ? "new" : "now") + (live ? "_live.png" : "_result.png");
       cv.savePNG(folder + "/" + name);
       buttonsFit(b, cv.w, cv.h, name);
     }
@@ -1274,10 +1274,10 @@ int main(int argc, char** argv) {
     vd.pairs = true;
     vd.laps = 1;
     vd.roll = [](float ang) { return std::cos(ang) < -0.8f ? 0.62f : 1.f; };
-    WornStick left = j4Stick(false);
+    WornStick left = myStick(false);
     const drift::Findings L = checkStick(left, true, nullptr, vd);
     vd.roll = [](float ang) { return std::fabs(std::remainder(ang + kPi / 4, 2 * kPi)) < 0.5f ? 0.74f : 1.f; };
-    WornStick right = j4Stick(true);
+    WornStick right = myStick(true);
     Run runR;
     const drift::Findings R = checkStick(right, true, &runR, vd);
     if (std::getenv("DRIFT_DEBUG")) {
@@ -1320,7 +1320,7 @@ int main(int argc, char** argv) {
 
     std::printf("0.6.3: a flick is held back live\n");
     for (int h = 0; h < 2; ++h) {
-      WornStick s = j4Stick(h == 1);
+      WornStick s = myStick(h == 1);
       s.rng.seed(77 + h);
       const drift::Findings& F = h ? R : L;
       const drift::Params none{};
@@ -1339,7 +1339,7 @@ int main(int argc, char** argv) {
     }
     // A push from the middle and a quick roll round the way it doesn't flick: never held.
     {
-      WornStick s = j4Stick(false);
+      WornStick s = myStick(false);
       s.spots.clear();
       drift::State st;
       double t = 0;
