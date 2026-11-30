@@ -1,125 +1,146 @@
 # UTMTFTM
 
-Use The Medium To Fix The Medium. It's an easy offset for your VR hands: open the SteamVR dashboard, click Move, grab the hand with your other hand and put it where it belongs. You see it move in the game while you do it, and it saves for that game or for every game.
+Use The Medium To Fix The Medium. A SteamVR add-on that offsets your controllers live: open the dashboard, click Move, grab the hand with your other hand and drag it where it belongs. The game sees the change as you drag, and it's saved per game or for all games.
 
 ![The UTMTFTM page in the SteamVR dashboard](docs/dashboard.png)
 
-My in-game hands don't line up with my real hands, and it's different in each game. SteamVR can offset your controllers in its binding menus, and the game picks that up straight away, but you can't see your hand while you set it. You move a slider, close the dashboard to see where the hand jumped to, then open it again to try another number. Here you move the hand itself and see where it lands as you go.
+SteamVR has its own controller offsets (Options > Controller Offsets in each game's binding), and the game picks those up straight away. But they're sliders, and you can't see your hand while the dashboard is open, so it's move a slider, close the dashboard, look, repeat. UTMTFTM moves the controller pose itself, so you place the hand where you can see it.
 
 ![Moving my left hand in Bonelab with Quest 3 controllers, then resetting it](docs/demo.gif)
 
-It runs in the background as a SteamVR add-on, on Windows for PC VR and on the Steam Frame itself for games running on the headset. The page only draws while the dashboard is open or you're placing a hand. There are numbers in [docs/how-it-works.md](docs/how-it-works.md) if you want them.
+It runs on Windows for PC VR and natively on the Steam Frame (SteamOS, ARM64) for games on the headset. It also does hand smoothing, a stick drift fix, a simpler bindings page, combos and macros, and a lying-down mode.
 
-It's free, and I'm sharing it in case it's useful to someone else.
+## How it works
+
+- **Two parts.** A driver add-on that runs inside SteamVR and has no devices of its own, and an overlay program for the dashboard page. They talk through a small shared-memory file, `live.shm`.
+- **Hand offsets:** the driver hooks the call every SteamVR driver reports controller positions through (`TrackedDevicePoseUpdated`) and shifts the two controllers before anything else sees them. Nothing is injected into the game, so OpenVR and OpenXR games both get the moved controller. The offset is measured from the controller's grip point, which SteamVR's own controller model defines, so it lines up with how games hold your hand. About 10 to 45 ns per pose update.
+- **Decaf** (hand smoothing): a One Euro filter, a smoother whose strength follows hand speed: firm while you hold still, loose as soon as you move. It runs on each hand's position, rotation and the velocity SteamVR predicts from, before the offset goes on. About 160 ns per pose.
+- **Stick drift** (Windows only): the driver also hooks `IVRDriverInput`, the call controller drivers report buttons and sticks through. A half-minute check finds each stick's real rest point, how far it reaches each way and whether it flicks, and the driver remaps every report from that. A flick is held for at most about 50 ms.
+- **Bindings, combos and macros:** read from and written as ordinary SteamVR binding files, using SteamVR's own controller translation as the starting point. Changes mid-game work by having the driver send your new button's reports as the old button's, which the running game is already listening for. Macros play back through the same hook.
+- **Lying down:** the driver turns every tracked pose, headset included, because SteamVR flattens any tilt you give its play space. When the headset is streamed (Steam Link), the turn is also taken back out of the head pose that goes out with each frame, so the headset's own last-moment correction of the picture doesn't fight it.
+- **Overlay:** draws only while the dashboard is open or you're placing a hand. In a game with the menu shut it sits at about 0.2 to 0.5% of one CPU core in my logs.
+
+There's more detail and the test setup in [docs/how-it-works.md](docs/how-it-works.md).
+
+## Tested on
+
+- **Steam Frame, native:** hand offsets, bindings, combos and macros, Decaf, lying down. Mostly Pavlov Shack, Forefront and Titan Isles.
+- **Steam Frame streaming to a Windows 11 PC over Steam Link (SteamVR 2.18):** hand offsets, macros, lying down. Pavlov, Forefront, The Light Brigade, VRChat, Half-Life: Alyx.
+- **Quest 3 over Virtual Desktop to the same PC:** hand offsets (Bonelab, Pavlov) and the stick drift fix, on my own worn sticks.
+
+Every push is built and tested automatically on GitHub, including an ARM64 run of the Frame build against a simulated SteamVR. None of the tests need a headset.
+
+## Caveats, up front
+
+- The add-on hooks a part of SteamVR that Valve doesn't officially offer for this, so a SteamVR update could break it. If that happens, switch it off in **Manage Add-ons** and SteamVR is back to normal. UTMTFTM checks for fixed versions by itself.
+- The Windows version is a beta. More can go wrong on a PC (streaming apps, lots of headsets and controllers), and I've used it less.
+- Games that skip SteamVR aren't affected: native Oculus PC games, and games on Virtual Desktop's own OpenXR runtime.
+- Hand tracking isn't supported.
+- Offsets pause while the dashboard is open and when no game is running, so SteamVR's laser comes from where the controller really is.
+- It doesn't load anything into games. Pavlov has been fine with it, but I can't speak for every anti-cheat.
+- I'm not a programmer. This was vibe-coded with [Claude Code](https://claude.com/claude-code) while I tested builds in the headset. It's MIT and all the source is here, but nobody experienced has reviewed it yet. Code review and pull requests are very welcome.
 
 ## Install
 
 ### Windows (beta)
 
-Use this one if you play PC VR, including when you stream to a Steam Frame.
-
-It's purple, and the Frame version is yellow, so if you have both you can tell which one you're looking at. While a Frame streams from your PC, its own copy doesn't move your hands, so place them with the purple one.
-
-The Windows version is a beta. UTMTFTM started on the Frame, where it runs natively on the headset, and that's where I've used it most. On a PC there's more in between: streaming apps like Virtual Desktop, Quest Link and Steam Link, lots of different headsets and controllers, and Windows deciding which program runs when. 0.6.1 fixed a lag that only showed up there, in heavy games like Pavlov. It may have bugs the Frame version doesn't, so if something feels off, please [open an issue](../../issues/new) and attach your logs.
+For PC VR, including streaming to a Steam Frame.
 
 1. Close SteamVR.
-2. Download `UTMTFTM-Setup` from the [latest release](../../releases/latest) and run it. It doesn't need admin rights. It isn't code-signed, so Windows may show a blue warning: click **More info**, then **Run anyway**.
+2. Download `UTMTFTM-Setup` from the [latest release](../../releases/latest) and run it. No admin rights needed. It isn't code-signed yet, so Windows may show a blue warning: click **More info**, then **Run anyway**.
 3. Start SteamVR.
 
-There's a zip on the release page too, if you'd rather skip the installer. Unpack it somewhere you'll leave it and double-click `install.cmd`.
+The release also has a zip if you'd rather skip the installer: unpack it somewhere permanent and double-click `install.cmd`.
+
+The Windows version is purple and the Frame version is yellow, so you can tell them apart. While a Frame streams from your PC, the Frame's own copy doesn't move your hands, so place them with the purple one.
 
 ### Steam Frame
 
-Use this one for games running on the headset. There are two ways to put it there.
+For games running on the headset. Two ways to install:
 
-**With FrameDrop.** If you already send things to your Frame with [FrameDrop](https://framedropvr.com) on a Windows PC:
+**With FrameDrop** (if you already use [FrameDrop](https://framedropvr.com) on a Windows PC):
 
-1. Click **[Install with FrameDrop](https://framedropvr.com/install/?manifest=https%3A%2F%2Fgithub.com%2FRxVreality%2FUTMTFTM%2Freleases%2Flatest%2Fdownload%2Futmtftm.framedrop.json)** and say yes when FrameDrop asks.
-2. On the headset, find **UTMTFTM** in your Steam library and press **Play**. Nothing shows for a few seconds, then SteamVR restarts to load the add-on. That closes anything that's running, so don't do it mid-game.
+1. Click **[Install with FrameDrop](https://framedropvr.com/install/?manifest=https%3A%2F%2Fgithub.com%2FRxVreality%2FUTMTFTM%2Freleases%2Flatest%2Fdownload%2Futmtftm.framedrop.json)** and accept in FrameDrop.
+2. On the headset, find **UTMTFTM** in your Steam library and press **Play**. After a few seconds SteamVR restarts to load the add-on, which closes anything running, so not mid-game.
 
-After that, **Play** on UTMTFTM just opens the yellow hand's page. For a new version, click the button again and press **Play** once more.
+After that, **Play** on UTMTFTM opens its page. For a new version, click the button again and press **Play** once more.
 
 **With Konsole:**
 
-1. In Steam, go to **Settings > System** and turn on **Enable Developer Mode**. Konsole doesn't show up without it.
-2. Open **Konsole** from the **+** on the bar at the bottom.
+1. In Steam, **Settings > System**, turn on **Enable Developer Mode** (Konsole is hidden without it).
+2. Open **Konsole** from the **+** on the bottom bar.
 3. Paste this and press Enter:
 
    ```sh
    curl -fsSL https://github.com/RxVreality/UTMTFTM/releases/latest/download/install-frame.sh | sh
    ```
 
-It installs into your home folder and doesn't need sudo. At the end it restarts SteamVR to load the add-on, which closes anything that's running, so don't do this in the middle of a game. Konsole closes too, and when everything comes back the yellow hand is in the dashboard.
+It installs into your home folder without sudo, then restarts SteamVR to load the add-on (closing anything running, Konsole included). When it's back, the yellow hand is in the dashboard.
 
 ### Updates
 
-UTMTFTM checks for a newer version by itself. When there is one, the line along the bottom of the page says so, with an **Update** button.
+UTMTFTM checks GitHub for a newer release at start and every six hours. When there is one, the line along the bottom of the page says so, with an **Update** button.
 
-On Windows, the Update page hands the download to your web browser, and you open the installer yourself, the same as the first time. SteamVR can stay open while you do: the new version goes in next to the one SteamVR is using and starts the next time you start SteamVR. UTMTFTM itself never downloads or runs an installer. 0.6.1 did both out of sight, which is exactly what a Trojan does, and an antivirus said so.
+- **Windows:** the Update page hands the installer to your web browser and you open it yourself, like the first time. SteamVR can stay open: the new version goes in beside the running one and starts with SteamVR next time. UTMTFTM never downloads or runs an installer on its own. 0.6.1 did that out of sight, and an antivirus flagged it.
+- **Steam Frame:** the button downloads the new version, checks it matches the file on the release page byte for byte, and installs it while you play. It starts the next time SteamVR does.
 
-On the Steam Frame, the button downloads the new version, checks it's exactly the file on the release page, and installs it while you play. Restart SteamVR or the headset to start using it.
+Offsets, layouts, combos and macros are kept either way. If a SteamVR update breaks a version and a fixed one is out, the line turns red and says so.
 
-Either way your offsets, layouts, combos and macros stay as they are.
+The check is one request to GitHub's public API, the same as opening the releases page. On Windows it goes through Windows' own web library, without starting another program. No account, nothing else sent. To turn it off, set the environment variable `UTMTFTM_NO_UPDATE_CHECK=1`.
 
-If a SteamVR update ever breaks something and a fixed version is out, the line turns red and says this version may not work properly any more.
-
-To check, it asks GitHub which release is newest when it starts and every six hours after that, the same way a browser would open the releases page. On Windows it asks through Windows' own web library, without starting any other program. There's no account and nothing else goes with it. To turn it off, set the environment variable `UTMTFTM_NO_UPDATE_CHECK=1`.
-
-You'll need to install 0.6.1 itself by hand, the way you did the first time. On Windows, get 0.6.2 by hand too: 0.6.1's own Update button still does it the old way, out of sight.
+0.6.1 itself has to be installed by hand. On Windows, so does 0.6.2 if you're coming from 0.6.1, because 0.6.1's Update button still works the old way.
 
 ## Using it
 
 Start your game first, then:
 
-1. Open the SteamVR dashboard and click the yellow hand (purple on Windows). The top right of the page should say **Live in game**.
-2. Click **Move** under the hand you want to fix, or **Move both hands**.
+1. Open the SteamVR dashboard and click the yellow hand (purple on Windows). The top right should say **Live in game**.
+2. Click **Move** under the hand to fix, or **Move both hands**.
 3. Close the dashboard.
-4. Reach over with your other hand, squeeze grip and drag the hand where it should be. A bubble shows how far it can go, 15 cm unless you change it on the page. Let go outside the bubble and it gets pulled back. Rotation isn't limited.
+4. Reach over with your other hand, squeeze grip and drag the hand into place. A bubble shows how far it can go (15 cm unless you change it). Let go outside it and the hand is pulled back. Rotation isn't limited.
 5. Pull the trigger to lock it in.
 
-A small panel floats next to your hand the whole time and tells you which buttons do what on your controller.
+A small panel next to your hand shows which buttons do what on your controller. On a Frame the page is also in the **+** menu on the bottom bar.
 
-On a Frame you can also get to it from the **+** on the bar at the bottom.
+**Save for** switches between this game and all games. **Reset** clears a hand. With no game running you can still set the all-games default; you'll see it when a game starts.
 
-**Save for** on the page picks between this game and all games. **Reset** clears a hand. With no game running you can still set the default for all games, you just won't see it until you start one.
-
-If a hand's nearly right, **Fine adjust** on the page puts arrows next to each number, for when you'd like it 1 degree to the left. They go 1 mm and 1 degree a tap, or 1 cm and 5 degrees. The hand you aren't pointing with moves as you tap, as long as the game still draws it behind the dashboard. This one's new and hasn't had much use yet.
-
-It works with anything that runs through SteamVR, on OpenVR or OpenXR. The add-on moves the controller inside SteamVR, so nothing gets loaded into the game. Pavlov has been fine with that, but I can't speak for every anti-cheat out there.
+**Fine adjust** puts arrows next to each number for small corrections: 1 mm and 1 degree per tap, or 1 cm and 5 degrees. The hand you aren't pointing with moves as you tap, if the game still draws it behind the dashboard. This one hasn't had much use yet.
 
 ## Decaf
 
-Decaffeinate takes the little shakes out of your hands while you hold them still, which is mostly what you notice aiming at something far away. It should let go the moment you move, so turning and flicking to a new target feel the same as before.
+Decaffeinate smooths out small hand shake while you hold still, which mostly shows when aiming at something far away. The filter's strength follows hand speed, so it lets go as soon as you move, and turning or flicking to a new target should feel the same as before.
 
-It's on the **Decaf** tab. Pick **Off**, **Tuned**, **Strong** or **Maximum**, and save it for this game or all games, the same way as on the Hands tab. **Use the all-games step** puts a game back on the shared one. It's off until you turn it on, and changes take effect straight away. If you're not sure which to pick, start with **Tuned**, and switch it **Off** when you're playing competitively.
+On the **Decaf** tab, pick **Off**, **Tuned**, **Strong** or **Maximum**, and save it for this game or all games like on the Hands tab. **Use the all-games step** puts a game back on the shared setting. It's off until you turn it on, and changes apply immediately. If unsure, start with **Tuned**, and turn it **Off** for competitive play.
 
-**Strength**, under the steps, makes the one you picked lighter or heavier, from 25% to 150%. 100% is the step as I tuned it. Tap the bar or drag it, and your hands change as you drag. It's saved the same way as the step. If even Tuned feels like it pushes back on small aiming corrections, try 50%: in the tests, slow moves trail half as far behind there, and most of the shake still goes.
+**Strength** scales the chosen step from 25% to 150% (100% is the step as tuned), live as you drag. If Tuned feels like it resists small aiming corrections, try 50%: in the tests, slow moves trail half as far behind and most of the shake still goes.
 
-While the dashboard is open, the hand you point with isn't smoothed, so the laser stays where you aim it. Its side of the page says so. The other hand stays smoothed so you can see it working. Smoothing happens before your hand offset goes on, so your offsets don't change.
+While the dashboard is open, the hand you point with isn't smoothed, so the laser stays where you aim. The other hand stays smoothed so you can see the effect. Smoothing is applied before the hand offset, so offsets don't change.
 
-Some games give your hands weight of their own, so your in-game hands or weapons trail behind your real ones on purpose, and some smooth or steady your aim themselves. Decaf adds to that. There's a list of these games in `input/hand_weights.json`, from developer notes, reviews and players, and when you're in one, the bottom of the Decaf page says so. Where the sources are solid, a game that weights your hands starts at 50% strength until you set your own. Where only players say it might, the note says "may" and nothing changes by itself. If a game is missing or wrong, please open an issue.
+Some games add weight or aim smoothing of their own, and Decaf stacks on top. `input/hand_weights.json` lists these games, sourced from developer notes, reviews and players, and the Decaf page says when you're in one. Where the sources are solid, the game starts at 50% strength until you set your own. Where only players say it might, the page says "may" and changes nothing. Corrections welcome as issues.
 
-The figures on each step, like how much less shake, come from a simulated trembling hand in the tests, not from a headset. I've only had a quick try of Maximum in Pavlov Shack and Titan Isles on my Frame. It felt good, but I haven't tried the other steps in a game, so I'd really like to hear how it feels for you.
+The per-step figures (how much less shake, and so on) come from a simulated trembling hand in the tests, not a headset. I've had a quick try of Maximum in Pavlov Shack and Titan Isles on my Frame and it felt good, but I haven't played the other steps, so feedback is very welcome.
 
 ### Stick drift
 
-A worn stick misbehaves: it doesn't come back to the middle when you let go, so your character creeps or your view slowly turns, or as you move it the reading jumps away and straight back, so your walking or turning stutters. Quest controllers are known for it. Tap **Sticks** at the top right of the Decaf tab, then **Check my sticks**. It takes about half a minute:
+A worn stick either doesn't return to center when you let go, so your character creeps or your view slowly turns, or its reading jumps away and straight back as you move it, so movement stutters. Quest controllers are known for it.
+
+Tap **Sticks** at the top right of the Decaf tab, then **Check my sticks**. It takes about half a minute:
 
 1. Let go of both sticks and keep still until it says **Got it**.
-2. Roll each stick slowly round its edge, all the way out, and through any spots where it jitters.
+2. Roll each stick slowly round its edge, all the way out, through any spots where it jitters.
 3. Flick each stick all the way up, right, down and left, letting it spring back, until it says **That's enough**.
 
-From that it works out where each stick really rests, how far off it lands each time you let go, how far it still reaches each way, and whether it flicks: the reading leaps a long way, faster than a thumb can move, and comes straight back a few hundredths of a second later. It looks like jitter, and it's why some directions never read 100%. The page tells you what it found for each stick, like **Jumps away and straight back, 6 times in this check.**
+From that it works out, per stick: where it really rests, how far off it lands each time you let go, how far it reaches in each direction, and whether it flicks (the reading leaps much faster than a thumb can move and comes straight back a few hundredths of a second later). The page reports what it found, like **Jumps away and straight back, 6 times in this check.**
 
-After that the game sees the middle whenever you let go, and a full push still goes all the way, even on a side that's worn short. A flick is held at the last good reading wherever on the stick it starts, and let go the moment the stick is back, so the game doesn't see it. A real push or let-go goes straight through. Nothing is held for more than about a twentieth of a second. On the Sticks page the ring still shows every jump the stick makes, and the solid dot is what games get. While your thumb is off the stick it keeps learning where the stick rests, since anything a stick says with nobody touching it is drift. The odd one-off spike from a worn stick is ignored.
+With **Fix drift** on, the game sees center whenever you let go, a full push still reaches 100% on a side that's worn short, and a flick is held at the last good reading until the stick is back. Real pushes and let-gos go straight through, and nothing is held for more than about 50 ms. On the Sticks page the ring shows every raw jump and the solid dot shows what games get. While your thumb is off the stick it keeps learning the rest point, and one-off spikes are ignored.
 
-It's saved per controller, so a different controller gets its own check. It works in every game and in SteamVR's own menus, and nothing changes until you run the check. **Fix drift** turns it off and on. A stick that rests and lands in the middle and doesn't flick is left as it is. It's only in the Windows version for now: the Steam Frame's sticks use magnets and don't wear this way, so the Frame version doesn't have it.
+It's saved per controller and works in every game and in SteamVR's own menus. A stick that rests and lands in the middle and doesn't flick is left alone. Windows only for now: the Steam Frame's sticks use magnetic (TMR) sensors, which shouldn't wear this way.
 
-I've run the check on my own Quest 3 over Virtual Desktop, and the hold was tuned on recordings of those checks and on made-up worn sticks in the tests. I haven't tried it on a stick that rests off the middle yet. If you have one, or one that flicks like mine, I'd love to hear how it does.
+I've run the check on my own Quest 3 over Virtual Desktop, and the flick hold was tuned on recordings of those checks plus made-up worn sticks in the tests. I haven't had a stick that rests off-center yet, so reports from one are very welcome.
 
 ## Lying down
 
-This is for playing on your back, in bed or on the sofa. Switch it on, lie down and recenter, and the whole game turns to match: where your face points becomes straight ahead, and the floor ends up below your chin instead of behind your head.
+For playing on your back, in bed or on the sofa. Switch it on, lie down and recenter, and your view and controllers turn so the game is the right way up: where your face points becomes straight ahead, and the floor ends up below your chin instead of behind your head.
 
 ![The Lie down tab on a Steam Frame](docs/lie-down.png)
 
@@ -127,110 +148,114 @@ This is for playing on your back, in bed or on the sofa. Switch it on, lie down 
 2. Lie down the way you'll play.
 3. Recenter (on a Frame, hold the Steam button). Or tap **Face forward**, and the game turns once you close the dashboard.
 
-**Your height in the game** is sitting or standing, and the arrows next to **Eye height** set how high your eyes are in the game. To go back, sit up and recenter, or switch it off. It suits games you play without walking around, and a game that tracks your body may think you're standing still.
+**Your height in the game** sets sitting or standing, and the arrows next to **Eye height** set how high your eyes are. To go back, sit up and recenter, or switch it off. It suits games you play without walking around, and a game that tracks your body may think you're standing still.
 
-SteamVR won't tilt its play space, so the add-on turns your headset and controllers on their way into SteamVR instead. While it's on:
+SteamVR flattens any tilt you give its play space, so the add-on turns every pose on its way into SteamVR instead. While it's on:
 
-- Room view shows your real room from where SteamVR thinks your head is, so while room view is open the game turns back to normal, as if you were sitting up. It turns again when you close room view.
-- When a Frame streams from a PC over Steam Link, the Frame puts the PC's menus in your real room, so the game turns back to normal while the dashboard is open too.
+- **Room view** draws your real room from where SteamVR thinks your head is, so the game turns back upright while room view is open, and turns again when you close it.
+- **Steam Link from a Frame:** the Frame places the PC's dashboard panels in your real room, so the game also turns back upright while the dashboard is open, which keeps those panels in front of you.
 
-I've tried it on my Steam Frame on its own, and on the Frame streaming to my PC over Steam Link, with room view in a game both ways. I haven't tried Virtual Desktop, Quest Link or ALVR. Those set the headset up before the add-on starts, so I expect the picture to swing when you lie down there. A Quest streaming over Steam Link might be fine, but I haven't tried one.
+Tested on my Steam Frame on its own and streaming to my PC over Steam Link, with room view in a game both ways. Not tried with Virtual Desktop, Quest Link or ALVR: they set the headset up before the add-on loads, so the streamed-frame fix can't reach them and I expect the picture to swing. A Quest over Steam Link might be fine, but I haven't tried one.
 
-Still a work in progress: on a Frame on its own, with no game running, opening room view while you're lying down warps the top of the picture and doesn't show your room. In a game it works as above, so for now open room view from inside a game.
+Still a work in progress: on a Frame on its own with no game running, opening room view while lying down warps the top of the picture and doesn't show your room. In a game it works as above, so for now open room view from inside a game.
 
 ## Bindings
 
-I never got on with Steam's binding screen, so there's a simpler one here. With a game running, the **Bindings** tab opens on your own controllers with every button flashing, and asks which one you want to change. Point at it on the picture and tap, then tap the job you'd like it to have on another button. The two buttons swap, and it works in the game straight away.
+A simpler alternative to Steam's binding screen. With a game running, the **Bindings** tab opens on your own controllers with every button flashing and asks which one to change. Point at it and tap, then tap the job you want it to have from another button. The two swap, and it works in the game straight away.
 
 ![Picking a new job for A in No Man's Sky on a Steam Frame](docs/guided-bindings.png)
 
-**Other jobs** lists what the game has that isn't on any button, and **Nothing** switches a button off. Those two go in the game's binding, so they take effect the next time the game starts, and the page says so. **Undo** takes back the last change. **Put it all back**, on the first screen, takes back everything you changed for that game.
+**Other jobs** lists what the game has that isn't on any button, and **Nothing** switches a button off. Those two are written into the game's binding, so they apply the next time the game starts, and the page says so. **Undo** takes back the last change, and **Put it all back** on the first screen takes back everything for that game.
 
-Lots of games tie a job to a hand. Titan Isles only jumps from the right hand's A, and a binding file can't move that to the left hand, so swaps here are done by the add-on instead: it sends one button's presses as the other's whenever that game runs. Changes made here are saved for the game you're in and nowhere else.
+Lots of games tie a job to one hand (Titan Isles only jumps from the right hand's A), and a binding file can't move that to the other hand. So swaps made here are done by the driver instead: it sends one button's reports as the other's whenever that game runs. Changes are saved for the game you're in only.
 
 ### Advanced
 
-**Advanced**, at the top right of the walkthrough, opens the full page from before, and **Guided** brings you back. It shows your controllers at the bottom and any other controller you pick at the top, both at once. Every button has a line to its spot on the controller. Point the laser at one and its line lights up, along with its match on the other controller. If the game names its buttons, the match is whichever button does the same thing.
+**Advanced**, at the top right, opens the full page, and **Guided** brings you back. It shows your controllers at the bottom and any controller you pick at the top. Every button has a line to its spot on the model. Point the laser at one and its line lights up along with its match on the other controller. If the game names its actions, the match is whichever button does the same thing.
 
 ![Steam Frame controllers on the Quest layout in Pavlov, with the laser on X](docs/bindings.png)
 
-Pick what to compare with from the row of names. With a game running, each button says what it does in that game, either because the game tells SteamVR or because I looked it up. No Man's Sky names everything, so if you pick Quest 3 there, the page shows that the Quest's B is Jump, and that Jump is A on your Frame. Games with a lot of controls split them into sets like On Foot and Flight, and the arrows at the top right move between them.
+Pick what to compare with from the row of names. With a game running, each button says what it does in that game, either because the game tells SteamVR or because I looked it up. No Man's Sky names everything, so with Quest 3 picked the page shows the Quest's B is Jump, and that Jump is A on your Frame. Games with lots of controls split them into sets like On Foot and Flight, and the arrows at the top right switch between them.
 
 ![Steam Frame controllers under Quest 3 in No Man's Sky, with every button named](docs/bindings-names.png)
 
 ### Using another controller's layout
 
-If you don't like what the developer picked for your controller:
-
 1. Pick the controller whose layout you'd rather have.
 2. Next to **This game uses**, tap its layout, like **Quest layout**. **Developer's** puts it back.
 
-It works in the game straight away when everything on the new layout was on a button of the old one. If it wasn't, the page says to restart the game.
+It's live straight away if everything on the new layout was already on a button in the old one. Otherwise the page says to restart the game.
 
-SteamVR already translates between controllers when a game has nothing for yours, and this starts from the same translation. Here you can see it and choose it, even for games that have their own bindings for your controller.
+This starts from the same translation SteamVR uses when a game has no bindings for your controller. The difference is that you can see it, choose it, and use it even when the game does have bindings for your controller.
 
 ### Changing one button
 
-Tap the button on your own controller, and a yellow bar (purple on Windows) asks what it should do. Tap that on the controller above, or **Nothing** to switch it off. If you just want to swap your own buttons around, pick your own controller to compare with. **Undo rewiring** takes it all back.
+Tap the button on your own controller, and a yellow bar (purple on Windows) asks what it should do. Tap that on the controller above, or **Nothing** to switch it off. To swap your own buttons around, compare with your own controller. **Undo rewiring** takes it all back.
 
-You can also change one part of a control, which [MMeNDtal](https://github.com/MMeNDtal) asked for. Tap one of yours and pick under **Or one part**: one way of pushing the stick, its press, or its touch. Tap a stick on the other controller and it asks which part of it, so a button can push a stick one way. If a game wants the stick pushed forward to jump, your Y can do it instead. Pushing a stick one way can press a button too, and the stick still moves as before. Set one way to **Nothing** and pushing the stick that way stops reaching the game, while the other ways still work. Directions read as North, East, South and West, or as Y+, Y-, X+ and X-, and the **Names** switch at the end of that row changes it.
+You can also change one part of a control, which [MMeNDtal](https://github.com/MMeNDtal) asked for. Tap one of yours and pick under **Or one part**: one direction of the stick, its press or its touch. Tap a stick on the other controller and it asks which part, so a button can push a stick one way. If a game wants the stick pushed forward to jump, your Y can do it instead. A stick direction can press a button too, and the stick still moves as before. Set one direction to **Nothing** and it stops reaching the game while the other directions still work. Directions read as North, East, South and West, or as Y+, Y-, X+ and X-, switched with **Names** at the end of that row.
 
-**Save for** picks between this game and every game. With **All games**, any game that has bindings for the other controller picks up the layout once you've played it and started it again.
+**Save for** picks between this game and all games. With **All games**, any game that has bindings for the other controller picks up the layout once you've played it and started it again.
 
 ### What to expect
 
-- Lots of games don't tell SteamVR what their buttons do, because Unity and Unreal usually pass along only the button's own name. For 47 of them I looked up the controls, from the game's own files where I could and otherwise from developers' guides and reviews, and the top of the page says which. Plenty of games had nothing solid, so those only show how the buttons match up. The full list and sources are in [input/game_labels.json](input/game_labels.json). I've checked Pavlov and Titan Isles in the game on my Frame. The rest come straight from those sources and I haven't confirmed them in a headset.
-- Those are the default controls, so a setting, a left-handed mode or a game update can change them. If you spot a wrong one, please tell me.
-- You'll see some blanks on purpose. Games can give each controller its own layout, so a button only gets a label if the game's own bindings prove it's the same action.
-- It only knows a game's bindings once you've played it on that machine, unless the game ships them with its files.
-- Most changes should work mid-game. The add-on compares the bindings the game started with against the ones it would start with now, and makes up the difference by sending your presses and stick pushes as the ones the game is listening for, until the next launch. A job that wasn't on any button when the game started has to wait, because there's no press for it to send, and so does changing what a stick push already did. SteamVR's own binding screen can reload a game's bindings, but that's behind a password SteamVR only gives its own screens ([more on that](#why-some-changes-still-need-a-game-restart)). The page always says whether you got it now or have to restart the game. I've tried swaps and stick directions on my Frame, but not a layout or a combo with a stick push mid-game, so if one doesn't take, restart the game.
+- Many games don't tell SteamVR what their buttons do, because Unity and Unreal usually only pass along the input's name. For 47 of them I looked up the controls, from the game's own files where I could and otherwise from developer guides and reviews, and the page header says which. Games with nothing solid only show how the buttons match up. The list and sources are in [input/game_labels.json](input/game_labels.json). I've checked Pavlov and Titan Isles in the game on my Frame; the rest are straight from those sources.
+- These are default controls, so a setting, a left-handed mode or a game update can change them. If you spot a wrong one, please tell me.
+- Some blanks are on purpose. Games can give each controller its own layout, so a button only gets a label if the game's bindings prove it's the same action.
+- A game's bindings are only known once you've played it on that machine, unless the game ships them with its files.
+- Most changes work mid-game. The add-on compares the binding the game started with to the one it would load now, and makes up the difference by sending your presses and stick pushes as the ones the game is listening for, until the next launch. A job that wasn't on any button at launch has to wait, since there's no press to send, and so does changing what a stick push already did. The page always says whether a change is live or needs a restart. I've tried swaps and stick directions on my Frame, but not a layout or a stick-push combo mid-game, so if one doesn't take, restart the game.
 - A layout is an ordinary SteamVR binding, so it stays in place if you switch the add-on off in Manage Add-ons. Removing the add-on puts everything back.
-- I've used the page on my Frame, and what it writes matches SteamVR's own translation, but I haven't played a game on a translated layout yet. If one misbehaves, tap **Developer's**, restart the game and please tell me.
+- What the page writes matches SteamVR's own translation, but I haven't played a game on a translated layout yet. If one misbehaves, tap **Developer's**, restart the game, and please tell me.
 
-There's more on how it finds all this in [docs/how-it-works.md](docs/how-it-works.md#the-bindings-page).
+More on how it finds all this in [docs/how-it-works.md](docs/how-it-works.md#the-bindings-page).
+
+### Why some changes still need a game restart
+
+SteamVR can tell a running game to reload its bindings, and its own binding screen does that. But it's behind a secret key SteamVR only hands to its own screens, and there's no supported way for other programs to get it. The only routes I know of mean reading it out of SteamVR's memory, which any update could break, and the lock is there on purpose, so I've left it alone.
+
+So the add-on works around it: when you move a job to another button, it sends your press of the new button as a press of the old one, which the game is already listening for, until the game restarts. That covers most changes. A job like jump that wasn't on any button at launch has no old button to press, so for those the page says to restart the game. Same on Windows and the Frame. If Valve ever offers a public way, I'll switch to it.
 
 ## Combos
 
-With a combo, you hold two or more controls together and they do one thing in the game. Touching counts and doesn't press anything, so your thumb on A and B can be its own action without setting off A or B. VRChat players build these by hand in Steam's binding screen, and this is the same thing without the binding screen.
+A combo is two or more controls held together that do one thing in the game. Touches count without pressing, so your thumb resting on A and B can be its own action without setting off A or B. VRChat players build these by hand in Steam's binding screen; this does the same thing without the binding screen.
 
 ![Making thumb on A and B show the HUD in No Man's Sky](docs/guided-combos.png)
 
 1. With a game running, open the **Combos** tab and tap **A combo**.
 2. Tap the job it should do on your controller, or pick one from **Other jobs**.
-3. Tap the buttons you'll hold. Once is a press, again makes it a light touch, and a third time drops it. Tap a stick and a row underneath offers pushing it one way.
+3. Tap the buttons you'll hold. Once is a press, twice makes it a light touch, a third time drops it. Tap a stick and a row underneath offers one direction.
 4. Tap **Done**. If the job is already on a button, it works straight away. Otherwise it starts with the next launch, and the page says which.
 
-**Undo** takes it back. Your saved combos are under **Yours** on the first screen, which opens the Advanced page, where **Remove** takes one out. Each game can have six.
+**Undo** takes it back. Saved combos are under **Yours** on the first screen, which opens the Advanced page, where **Remove** deletes one. Each game can have six.
 
-I've used combos and macros in games on my Frame, and macros from my PC over Steam Link too. Combos are written the same way Steam's binding screen does it, and I'm least sure about OpenXR games. SteamVR doesn't say whether a combo stops its buttons doing what they normally do, so pressing something that's already in use might do both, and the Combos tab warns you about that. If one misbehaves, tap **Remove** on the Advanced page, restart the game and please [open an issue](../../issues/new) with the game's name.
+Under the hood a combo is a chord in the game's binding file, the same thing Steam's binding screen writes, so SteamVR does all the work while you play. I've used combos and macros in games on my Frame, and macros from my PC over Steam Link. I'm least sure how chords behave in OpenXR games. SteamVR doesn't say whether a chord stops its buttons doing their normal job, so pressing something already in use might do both, and the Combos tab warns about that. If one misbehaves, tap **Remove** on the Advanced page, restart the game and please [open an issue](../../issues/new) with the game's name.
 
 ### Macros
 
-It's the other way round from a combo: one button plays a whole sequence. Say you want B to hold A, pull the trigger, then let go of both.
+The other way round from a combo: one button plays a whole sequence. For example, B holds A, pulls the trigger, then lets go of both.
 
 1. With a game running, open **Combos** and tap **A macro**.
-2. Tap the button that should play it. That button stops doing its usual job in that game while the macro's saved, and the page says so in red.
-3. Tap **Start** and close the dashboard. A sign in front of you counts down, then do what you'd like the button to do. The game doesn't get your presses while it's recording. It stops by itself 2 seconds after your last press, and the dashboard opens again.
-4. It plays your steps back on the controller, numbered, so you can see what it heard. **Keep** saves it, **Do it again** records it again. There's no need to restart the game.
+2. Tap the button that should play it. That button stops doing its usual job in that game while the macro is saved, and the page says so in red.
+3. Tap **Start** and close the dashboard. A sign counts down, then do what the button should do. The game doesn't get your presses while it records. It stops 2 seconds after your last press and the dashboard opens again.
+4. It plays your steps back on the controller, numbered, so you can see what it heard. **Keep** saves it, **Do it again** re-records. No game restart needed.
 
-**Advanced** has the full page, where **Record new** records first and asks for the button after, and you can move or delete each step, rename it, or change the timing.
+**Advanced** has the full page: **Record new** records first and asks for the button after, and you can move or delete steps, rename it, or change the timing.
 
-It records with the dashboard shut because when you stream to a Frame over Steam Link, the headset runs the dashboard and the PC hears none of your buttons while it's open. It works that way on the headset too, because recording in the game is easier. Opening the dashboard part way through stops it and keeps what it heard.
+Recording happens with the dashboard shut because over Steam Link the headset runs the dashboard, and while it's open the PC receives none of your buttons. It works the same way on the headset, since recording in the game is easier. Opening the dashboard partway through stops it and keeps what it heard.
 
-It plays at the pace you did it, or with **Quick** on the full page, 50 ms between every step. It plays once per press, or over and over while you hold the button.
+Playback runs at the pace you recorded, or with **Quick** on the full page, 50 ms between steps. It plays once per press, or repeats while you hold the button.
 
-Holding the controller the way you play doesn't add anything. Whatever you were already holding when it started is left out, and a grip or trigger you keep squeezing doesn't keep the recording going. Only the controls SteamVR lists for your controller count, so the Frame's raw hand sensor, which no game can bind, stays out.
+Holding the controller the way you play doesn't add steps: anything already held when recording starts is left out, and a grip or trigger you keep squeezing doesn't keep it running. Only controls in SteamVR's input profile for your controller count, so the Frame's raw hand sensor, which no game can bind, stays out.
 
 Two switches at the bottom of the full page's list:
 
 - **Interview** asks one question at a time instead: what the button should do, whether that's right, which button, what holding it does, how fast, and a name.
-- **Capacitive touches** lets resting a thumb on something count, as well as pressing it. With it on you can record touches, and choose a button that plays the macro when your thumb rests on it. Checking the steps then always has a Capacitive touches row, where you keep or drop touches that didn't end in a press, and it says so when there weren't any. It's off to begin with, because a thumb brushes past a lot of things.
+- **Capacitive touches** lets resting a thumb on something count as well as pressing it, both for steps and for the button that plays the macro. Checking the steps then always shows a Capacitive touches row, where you keep or drop touches that didn't end in a press. It's off by default because thumbs brush past a lot.
 
-It doesn't run while the dashboard is open or while you're placing a hand.
+Macros don't run while the dashboard is open or while you're placing a hand.
 
 ## Controllers
 
-The picture on the page and the position of the grip come from SteamVR, so it should follow whatever controller you're holding. The buttons need a binding for each kind of controller, and these are the ones it has:
+The controller picture and the grip position come from SteamVR, so offsets should follow whatever controller you hold. The buttons need a binding per controller type, and these are included:
 
 | Controller | Status |
 | --- | --- |
@@ -243,52 +268,39 @@ The picture on the page and the position of the grip come from SteamVR, so it sh
 | Pico 4, Vive Focus 3 | Set up, not tried yet |
 | Windows Mixed Reality, HP Reverb, Vive Cosmos | Set up, not tried yet, and I couldn't check the button names against SteamVR because their drivers aren't on my PC |
 
-If you try one that isn't marked tested, please [tell me how it went](../../issues/new?template=controller_report.yml), even if it just worked.
+If you try one that isn't marked tested, please [file a controller report](../../issues/new?template=controller_report.yml), even if it just worked.
 
 Anything else, like PSVR2, depends on SteamVR mapping one of these bindings across by itself, and the panel will call the buttons A and B.
 
-## Limitations
-
-- Games that skip SteamVR aren't affected. That means native Oculus PC games, and games running on Virtual Desktop's own OpenXR runtime.
-- Hand tracking isn't supported.
-- Offsets pause while the dashboard is open and when no game is running, so your laser pointer comes from where the controller really is. On a Frame that includes streaming from a PC, so if you stream, set your offsets on the PC.
-- The add-on hooks into a part of SteamVR that Valve doesn't officially offer for this, so a SteamVR update could break it. If that happens, switch it off in Manage Add-ons and SteamVR goes back to normal, and look out for an update on the page.
-
-### Why some changes still need a game restart
-
-SteamVR has a way to tell a running game "your buttons changed, load them again", and its own controller binding screen uses it. But it's behind a password: a secret key SteamVR hands only to its own screens, and it turns away anything else that asks. Valve doesn't offer other programs a way to get that key. The only ways I know of mean reading it out of SteamVR's memory in ways Valve doesn't support, which any SteamVR update could break, and the lock is there on purpose, so I've left it alone.
-
-So the add-on works around it. When you move a job to another button, it turns your press of the new button into a press of the old one, which the game is already listening for, until the game next starts. That covers most changes. What it can't cover is a job, like jump, that wasn't on any button when the game started, because there's no old button to press, so for those the page tells you to restart the game. It's the same on Windows and on the Frame. If Valve ever offers a public way, I'll switch to it.
-
 ## Problems
 
-**The page says "Applies next launch" instead of "Live in game".** The add-on isn't running. In SteamVR go to **Settings > Startup/Shutdown > Manage Add-ons**, make sure UTMTFTM is on, and restart SteamVR.
+**The page says "Applies next launch" instead of "Live in game".** The add-on isn't running, so UTMTFTM has fallen back to SteamVR's own offsets, which apply at the next launch. In SteamVR go to **Settings > Startup/Shutdown > Manage Add-ons**, make sure UTMTFTM is on, and restart SteamVR.
 
-**No yellow hand (purple on Windows) in the dashboard.** Same fix. The program closes itself when the add-on is switched off, on purpose.
+**No yellow hand (purple on Windows) in the dashboard.** Same fix. The program closes itself on purpose when the add-on is switched off.
 
-**A game's buttons stopped working after picking a layout.** Tap **Developer's** on the Bindings tab and restart the game. If you'd tell me which game and which layout, I'd like to know.
+**A game's buttons stopped working after picking a layout.** Tap **Developer's** on the Bindings tab and restart the game. Please tell me which game and layout.
 
 **A change didn't take in the game.** Restart the game. If it works after that and not before, please tell me which game, because the page should have said it needed a restart.
 
-The logs are `utmtftm.log` and `driver.log`, in `%LOCALAPPDATA%\UTMTFTM` on Windows and `~/.local/share/UTMTFTM` on a Frame. Please attach them to bug reports.
+Logs are `utmtftm.log` (the overlay) and `driver.log` (the add-on), in `%LOCALAPPDATA%\UTMTFTM` on Windows and `~/.local/share/UTMTFTM` on a Frame. Please attach both to bug reports.
 
 ## Removing it
 
 **On Windows:** **Settings > Apps > Installed apps > UTMTFTM > Uninstall**, with SteamVR closed. It asks whether to delete your saved offsets too.
 
-**On a Frame:** run this in Konsole. It restarts SteamVR when it's done. Add `--purge` to delete your saved offsets too.
+**On a Frame:** run this in Konsole. It restarts SteamVR when done. Add `--purge` to delete saved offsets too.
 
 ```sh
 sh ~/.local/share/UTMTFTM/app/uninstall.sh
 ```
 
-If you installed it with FrameDrop, that leaves a UTMTFTM entry in your Steam library, which you can remove from Steam like any other shortcut.
+If you installed it with FrameDrop, there's also a UTMTFTM shortcut in your Steam library, which you can remove like any other.
 
-If you just want it out of the way for a while, switch it off in Manage Add-ons.
+To just turn it off for a while, switch it off in Manage Add-ons.
 
 ## Building
 
-**Windows:** you need Visual Studio 2022 or its Build Tools, with the C++ workload and CMake, and [vcpkg](https://vcpkg.io/).
+**Windows:** Visual Studio 2022 or its Build Tools, with the C++ workload and CMake, plus [vcpkg](https://vcpkg.io/).
 
 ```bat
 vcpkg install --triplet x64-windows-static
@@ -297,17 +309,17 @@ build.cmd
 
 `packaging\make-release.ps1` makes the installer and zip, and `packaging\check-release.ps1` checks them: every Windows file of ours has the same product name and version, and the installer and zip hold exactly the files that were signed.
 
-**Steam Frame:** build it on ARM64 Linux, with CMake, Ninja, g++, and the development files for cairo, FreeType and Vulkan. The Frame has all of those itself.
+**Steam Frame:** build on ARM64 Linux with CMake, Ninja, g++, and the development files for cairo, FreeType and Vulkan. The Frame has all of those itself.
 
 ```sh
 sh build.sh
 ```
 
-`packaging/linux/make-release.sh` makes the download, and `tests/test_frame_run.sh` installs that and runs it against a simulated SteamVR.
+`packaging/linux/make-release.sh` makes the download, and `tests/test_frame_run.sh` installs it and runs it against a simulated SteamVR.
 
 Both build into `dist` and run the tests, none of which need a headset or SteamVR.
 
-To add a controller, add a file to `input/` and list it in `input/actions.json`. `test_controllers` checks it against SteamVR's description of that controller.
+To add a controller, add a binding file to `input/` and list it in `input/actions.json`. `test_controllers` checks it against SteamVR's own description of that controller.
 
 ## Code signing policy
 
@@ -328,9 +340,9 @@ Everything else stays on your own computer or headset: your offsets, layouts, co
 
 ## Credits
 
-Built with [Claude Code](https://claude.com/claude-code). I came up with the idea, tested it in the headset and told it what was wrong.
+Built with [Claude Code](https://claude.com/claude-code). I came up with the ideas, tested every build in the headset and told it what was wrong.
 
-[MMeNDtal](https://github.com/MMeNDtal) (u/MMeNDtal on Reddit) co-authored the Combos tab, both combos and macros. They asked for macros, explained what they should do using a Logitech mouse's macros as the example, and found the bug where tapping on the page didn't show until the laser moved. Stick directions on the Bindings tab and the idea for Decaffeinate came from them too, and so did the bug reports and the strength slider idea that 0.6.1 is built around.
+[MMeNDtal](https://github.com/MMeNDtal) (u/MMeNDtal on Reddit) co-authored the Combos tab, both combos and macros. They asked for macros, explained what they should do using a Logitech mouse's macros as the example, and found the bug where tapping on the page didn't show until the laser moved. Stick directions on the Bindings tab and the idea for Decaffeinate came from them too, as did the bug reports and the strength slider idea that 0.6.1 is built around.
 
 ## License
 
