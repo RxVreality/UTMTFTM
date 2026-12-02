@@ -88,8 +88,9 @@ struct Input {
     return d.bActive && d.bChanged && d.bState;
   }
 
-  // exclusive: while placing, the grips, buttons and sticks belong to this tool and the game doesn't
-  // see them (so you can't grab a door or walk off mid-placement). Poses still reach the game.
+  // exclusive: while placing, from the first grab, the grips, buttons and sticks belong to this tool and the game doesn't
+  // see them (so you can't grab a door or walk off mid-placement). Poses still reach the game. Before the first grab the
+  // game has them too, so one that paused for the menu can be carried on (PlaceButtons in placement.h).
   // ahead: how far ahead SteamVR predicts the poses a game draws now, so these are the ones the game shows.
   void poll(bool exclusive, float ahead) {
     if (!ok) return;
@@ -130,6 +131,19 @@ struct Input {
 enum class Mode { Idle, Armed, Placing };
 struct Step { int hand; bool match; };
 
+// The dashboard tab's key. SteamVR keeps a tab's icon as an overlay called "<key>.thumb". A Frame streaming the PC over Steam
+// Link draws the bar itself and finds the PC's tab icon by that name on the Frame, so when both copies used one key the
+// PC's tab showed the Frame's yellow hand (J4, 29 November 2026). So the PC copy has a key of its own, and the Frame copy
+// keeps a hidden purple icon under the PC's name for the bar to find.
+static constexpr const char* kDashKeyFrame = "utmtftm.dashboard";
+static constexpr const char* kDashKeyPC = "utmtftm.pc.dashboard";
+static constexpr const char* kPCThumbKey = "utmtftm.pc.dashboard.thumb";
+#ifdef _WIN32
+static constexpr const char* kDashKey = kDashKeyPC;
+#else
+static constexpr const char* kDashKey = kDashKeyFrame;
+#endif
+
 static constexpr float kGhostS = 0.36f;    // metres covered by the stereo ghost quad
 static constexpr float kPanelHalfH = 0.36f * 300 / 820 / 2;  // half the instruction panel's height: 0.36 m wide, 820 x 300 pixels
 static constexpr float kGrabReach = 0.16f; // how close your hand must be to grab the hand being placed
@@ -141,6 +155,7 @@ struct App {
   Input in;
   bool saveForGame = true;
   Mode mode = Mode::Idle;
+  PlaceButtons placeButtons;  // while placing: the game keeps the buttons until the first grab (placement.h says why)
   bool quit = false;
   Clock::time_point lastDashEvent{};  // the laser was last on the panel
   bool mouseLogged = false;
@@ -225,8 +240,8 @@ struct App {
   bool live = false;       // the driver reaches the running game: the real hand moves too
 
   // overlays
-  vr::VROverlayHandle_t dash = 0, thumb = 0, ghost = 0, hint = 0;
-  Canvas dashCv{1200, 760}, thumbCv{128, 128}, hintCv{820, 300};
+  vr::VROverlayHandle_t dash = 0, thumb = 0, ghost = 0, hint = 0, pcThumb = 0;
+  Canvas dashCv{1200, 760}, thumbCv{128, 128}, hintCv{820, 300}, pcThumbCv{128, 128};
   GhostRenderer ghost3d{432, 432};
   Mesh handMesh;
   int handMeshFor = -1;
@@ -377,9 +392,9 @@ struct App {
     refreshControllers();
     auto O = vr::VROverlay();
 #ifdef _WIN32
-    O->CreateDashboardOverlay("utmtftm.dashboard", "UTMTFTM beta", &dash, &thumb);  // the Windows version is a beta (ui.h, g_betaTag)
+    O->CreateDashboardOverlay(kDashKey, "UTMTFTM beta", &dash, &thumb);  // the Windows version is a beta (ui.h, g_betaTag)
 #else
-    O->CreateDashboardOverlay("utmtftm.dashboard", "UTMTFTM", &dash, &thumb);
+    O->CreateDashboardOverlay(kDashKey, "UTMTFTM", &dash, &thumb);
 #endif
     O->SetOverlayWidthInMeters(dash, 2.5f);
     O->SetOverlayInputMethod(dash, vr::VROverlayInputMethod_Mouse);
@@ -410,6 +425,12 @@ struct App {
     }
 #else
     upload(thumb, thumbCv);
+    // The PC's tab icon, purple, for when this Frame streams the PC (see kDashKeyPC). It's never shown on its own:
+    // only the dashboard bar reads it, by name.
+    if (O->CreateOverlay(kPCThumbKey, "UTMTFTM beta (Thumb)", &pcThumb) == vr::VROverlayError_None) {
+      drawIcon(pcThumbCv, Accent::Purple);
+      logf("the PC's dashboard icon, for streaming: %s", upload(pcThumb, pcThumbCv) ? "ready" : "SteamVR didn't take it");
+    }
 #endif
     Store::inputEnabled(false);
     Store::stopRecording();
@@ -566,7 +587,7 @@ struct App {
       std::string title, sub;
       if (bindings.recordedReopen(&title, &sub)) {
         logf("macros: done with the dashboard shut (%s), opening it again", title.c_str());
-        vr::VROverlay()->ShowDashboard("utmtftm.dashboard");
+        vr::VROverlay()->ShowDashboard(kDashKey);
         page = bindings.guideMacroHere() ? DashPage::Combos : DashPage::Recorded;  // a guided macro comes back to its walkthrough
         dashForce = true;
         // In case SteamVR doesn't open it from here, say where the steps went. It goes as soon as the dashboard's up.
@@ -1553,6 +1574,7 @@ struct App {
     anyPlace = anyMatch = false;
     for (auto& st : steps) (st.match ? anyMatch : anyPlace) = true;
     held = animating = false;
+    placeButtons.begin();
     mode = Mode::Armed;
     dashForce = true;
   }
@@ -1587,6 +1609,13 @@ struct App {
     vr::VROverlay()->ShowOverlay(ghost);
     vr::VROverlay()->ShowOverlay(hint);
     panelDrawn.clear();
+  }
+
+  // The first grab or No offset of a session: from here on the game doesn't see the buttons until it ends.
+  void takeButtons(const char* how) {
+    if (placeButtons.taken) return;
+    logf("placing: %s, so the buttons are this tool's until it's locked in or cancelled%s", how,
+         placeButtons.triggerLeft ? (", after " + std::to_string(placeButtons.triggerLeft) + " trigger press(es) left to the game").c_str() : "");
   }
 
   void finishSession(bool save) {
@@ -1632,6 +1661,7 @@ struct App {
     if (mode == Mode::Armed) {
       if (panelShowing()) return;
       mode = Mode::Placing;
+      logf("placing: the menu shut; the buttons stay with the game until a grab or No offset, so a game that paused can be carried on");
       startStep();
     }
     // The driver only moves a hand while it's really held, in a placing session.
@@ -1726,11 +1756,14 @@ struct App {
         }
         taken = mul(inv(Ot.grip), W);
         in.buzz(o, 0.5f);
+        takeButtons("grabbed");
+        placeButtons.grabbed();
         logPlacing("grabbed");
       }
     }
 
-    if (!held && (F.reset || Ot.reset)) {
+    if (!held && (F.reset || Ot.reset)) takeButtons("No offset pressed");
+    if (!held && placeButtons.reset(F.reset || Ot.reset)) {
       animFrom = match ? base : cur(); animTo = Offset{}; animT = 0; animating = true; movedOnce = true;
       in.buzz(f, 0.4f);
     }
@@ -1743,7 +1776,9 @@ struct App {
       G = gripWithOffset(f, cur());
     }
 
-    if (!held && !animating && (F.done || Ot.done)) {
+    if (!held && !animating && (F.done || Ot.done) && !placeButtons.taken && placeButtons.triggerLeft == 0)
+      logf("placing: the trigger before any grab is left to the game (it may be carrying on from a pause), not Lock it in");
+    if (!held && !animating && placeButtons.done(F.done || Ot.done)) {
       in.buzz(f, 0.6f, 0.06f);
       if (match) workMatched[f] = true;
       if (si + 1 < steps.size()) { ++si; startStep(); return; }
@@ -1799,6 +1834,7 @@ struct App {
         p.chip = "GRIP"; p.text = std::string("Grab the ghost with your ") + side[o] + " hand";
         p.status = std::string("Then line it up exactly with your in-game ") + side[f] + " hand";
         p.keys = {{resetKey(), "Reset ghost"}, {cancelKey(), "Cancel"}};
+        pauseNote(p);
       }
       return p;
     }
@@ -1821,8 +1857,18 @@ struct App {
       p.status = live ? "It can move anywhere inside the bubble" : readout;
       if (live && !cur().zero()) p.status = readout;
       p.keys = {{resetKey(), "No offset"}, {cancelKey(), "Cancel"}};
+      pauseNote(p);
     }
     return p;
+  }
+
+  // Until the first grab, in a game: a game that paused for SteamVR's menu may still be in its own menu, showing a pointer
+  // instead of your hands. The buttons are still the game's then (PlaceButtons), so it can be unpaused. J4 picked this
+  // wording, draft A, 2026-12-01 (Nailbunny79, 0.6.5).
+  void pauseNote(PanelModel& p) const {
+    if (placeButtons.taken || sceneKey.empty()) return;
+    p.status = kPauseNote;
+    p.note = true;
   }
 
   void showPanel(const PanelModel& p, const M* near, const V3* bubble = nullptr, float bubbleR = 0) {
@@ -2047,7 +2093,8 @@ struct App {
       bool wantTrue = mode != Mode::Idle && store.useDriver;
       if (wantTrue != askedTrue) { Store::askTruePoses(wantTrue); askedTrue = wantTrue; }
       auto p0 = Clock::now();
-      if (mode != Mode::Idle) { in.poll(mode == Mode::Placing, secondsToPhotons()); truePoses(); }  // controllers only matter while placing
+      // Controllers only matter while placing, and the game keeps the buttons until the first grab (placement.h).
+      if (mode != Mode::Idle) { in.poll(mode == Mode::Placing && placeButtons.exclusive(), secondsToPhotons()); truePoses(); }
       part[1] = std::chrono::duration<double, std::milli>(Clock::now() - p0).count();
       checkScene();
       loadControllerModels();
@@ -2161,8 +2208,8 @@ int main(int argc, char** argv) {
 
   // Already running (it starts with SteamVR): just bring its dashboard tab up, never a second copy.
   vr::VROverlayHandle_t existing = 0;
-  if (vr::VROverlay()->FindOverlay("utmtftm.dashboard", &existing) == vr::VROverlayError_None && existing) {
-    if (open) vr::VROverlay()->ShowDashboard("utmtftm.dashboard");
+  if (vr::VROverlay()->FindOverlay(kDashKey, &existing) == vr::VROverlayError_None && existing) {
+    if (open) vr::VROverlay()->ShowDashboard(kDashKey);
     logf("already running: %s", open ? "opened its dashboard tab" : "nothing to do");
     vr::VR_Shutdown();
     return 0;
@@ -2177,7 +2224,7 @@ int main(int argc, char** argv) {
   app.init();
   app.store.publishLive();
   logf("UTMTFTM running (root %s)", g_root.c_str());
-  if (open) vr::VROverlay()->ShowDashboard("utmtftm.dashboard");
+  if (open) vr::VROverlay()->ShowDashboard(kDashKey);
   app.run();
   logf("UTMTFTM closed");
   vr::VR_Shutdown();   // Valve: before destroying textures handed to SteamVR

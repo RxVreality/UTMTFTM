@@ -390,6 +390,73 @@ int main() {
 #endif
   }
 
+  // G. Nailbunny79, 0.6.5 (issue 6): Into the Radius 2 pauses when SteamVR's menu opens and stays paused once it shuts,
+  //    until you press Resume with the trigger. That trigger used to be taken as Lock it in, so the placing ended before
+  //    it started and the game stayed paused. Played out update by update in main.cpp's order: the poll asks for the
+  //    buttons if exclusive() said so, then a grab, then No offset, then Lock it in.
+  {
+    struct Press { bool grab = false, reset = false, done = false; };
+    struct Sim {
+      PlaceButtons b;
+      bool held = false, animating = false, locked = false;
+      int gameSaw = 0, resets = 0;
+      void start() { b.begin(); held = animating = locked = false; gameSaw = resets = 0; }
+      void update(Press p) {
+        const bool exclusive = b.exclusive();  // what this update's poll asked SteamVR for
+        if (!exclusive && (p.grab || p.reset || p.done)) ++gameSaw;
+        if (p.grab) { held = true; b.grabbed(); }
+        if (!held && b.reset(p.reset)) { animating = true; ++resets; }
+        if (!held && !animating && b.done(p.done)) locked = true;
+      }
+      void letGo() { held = false; }
+    };
+    Sim s;
+    s.start();
+    CHECK(!s.b.exclusive(), "Nailbunny79, 0.6.5: the buttons are taken the moment the menu shuts");
+    Press trig; trig.done = true;
+    s.update(trig);  // Resume, in the game's pause menu
+    CHECK(!s.locked, "Nailbunny79, 0.6.5: the trigger that carries the game on locked the hand in before it was grabbed");
+    CHECK(s.gameSaw == 1, "Nailbunny79, 0.6.5: the game didn't get the trigger that carries it on (saw %d)", s.gameSaw);
+    s.update(trig); s.update(trig);
+    CHECK(!s.locked && s.b.triggerLeft == 3, "Nailbunny79, 0.6.5: more triggers before a grab: locked %d, left to the game %d", s.locked, s.b.triggerLeft);
+    Press grab; grab.grab = true;
+    s.update(grab);
+    CHECK(s.b.exclusive(), "Nailbunny79, 0.6.5: grabbing the hand didn't take the buttons");
+    s.update(Press{});  // moving it, held
+    s.letGo();
+    const int sawBefore = s.gameSaw;
+    s.update(trig);  // Lock it in
+    CHECK(s.locked, "Nailbunny79, 0.6.5: the trigger after a grab didn't lock the hand in");
+    CHECK(s.gameSaw == sawBefore, "Nailbunny79, 0.6.5: the game saw the trigger that locked the hand in");
+
+    // No offset before any grab counts, and takes the buttons: the trigger after it locks in and the game doesn't see it.
+    s.start();
+    Press A; A.reset = true;
+    s.update(A);
+    CHECK(s.resets == 1 && s.b.exclusive(), "Nailbunny79, 0.6.5: No offset before a grab: counted %d, took the buttons %d", s.resets, s.b.exclusive());
+    s.animating = false;  // the short move back finished
+    const int sawA = s.gameSaw;
+    s.update(trig);
+    CHECK(s.locked && s.gameSaw == sawA, "Nailbunny79, 0.6.5: after No offset the trigger: locked %d, the game saw it %d", s.locked, s.gameSaw - sawA);
+
+    // No offset and the trigger in the same update: the trigger waits for the move back, as before.
+    s.start();
+    Press both; both.reset = true; both.done = true;
+    s.update(both);
+    CHECK(!s.locked && s.resets == 1, "Nailbunny79, 0.6.5: No offset and the trigger together locked in mid-move");
+
+    // Both hands in one session: the first hand's grab took the buttons, so the second hand can be locked in as it is,
+    // as before. And a new session gives the buttons back to the game.
+    s.start();
+    s.update(grab); s.letGo(); s.update(trig);
+    CHECK(s.locked, "Nailbunny79, 0.6.5: first hand of two didn't lock in");
+    s.locked = false;  // the next hand's step, same session
+    s.update(trig);
+    CHECK(s.locked, "Nailbunny79, 0.6.5: the second hand of a session couldn't be locked in as it was");
+    s.start();
+    CHECK(!s.b.exclusive() && s.b.triggerLeft == 0, "Nailbunny79, 0.6.5: a new session kept the last one's buttons");
+  }
+
   printf("%s: %d checks, %d failures\n", fails ? "FAILED" : "PASSED", checks, fails);
   return fails ? 1 : 0;
 }

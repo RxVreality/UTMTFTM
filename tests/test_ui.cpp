@@ -468,6 +468,15 @@ int main(int argc, char** argv) {
     drawPanel(cv, q); cv.savePNG(out + "/panel_match.png");
     drawMessage(cv, "Saved for The Light Brigade", "Your hands are live in the game now.", true);
     cv.savePNG(out + "/panel_saved.png");
+    // Nailbunny79, 0.6.5: before the first grab in a game, the heads-up for a game still paused in its own menu (J4 picked draft A).
+    PanelModel g;
+    g.header = "LEFT HAND"; g.chip = "GRIP"; g.text = "Grab your left hand with your right hand";
+    g.status = kPauseNote; g.note = true; g.keys = {{"A / X", "No offset"}, {"B / Y", "Cancel"}};
+    drawPanel(cv, g); cv.savePNG(out + "/panel_pause_note.png");
+    CHECK(panelKey(g) != [&] { PanelModel n = g; n.note = false; return panelKey(n); }());  // a change to the note redraws the panel
+    g.keys = {{"GRIP", "Adjust again"}, {"Trackpad", "No offset"}, {"Menu", "Cancel"}};  // the longest names any controller has
+    g.chip = "GRIP"; g.text = "Grab the ghost with your right hand"; g.header = "MATCH GHOST  \xC2\xB7  RIGHT HAND"; g.match = true;
+    drawPanel(cv, g); cv.savePNG(out + "/panel_pause_note_match.png");
   }
   // the limit bubble as one eye sees it (controller 45 cm ahead, hand pulled 9 cm forward-left)
   {

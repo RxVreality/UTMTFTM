@@ -93,6 +93,30 @@ inline Offset nudged(Offset o, int axis, int dir, float stepMetres, float stepDe
   return o;
 }
 
+// Who has the controller buttons while a hand's being placed. Some games pause when SteamVR's menu opens and stay paused
+// after it shuts, until you press Resume with the trigger (Into the Radius 2). The trigger is also Lock it in, so taking
+// the buttons the moment the menu shut ate that press: the game stayed paused and the placing ended before it started.
+// So the buttons stay with the game until you grab the hand, or press No offset. From then on the game doesn't see them,
+// so you can't grab a door or walk off mid-placement, and the trigger locks it in. Before that the trigger is left to the
+// game: the panel doesn't offer Lock it in until you've moved the hand anyway. Cancel works throughout.
+struct PlaceButtons {
+  bool taken = false;   // this tool has the buttons, from the first grab or No offset in the session
+  int triggerLeft = 0;  // trigger presses left to the game before that, for the log
+
+  void begin() { taken = false; triggerLeft = 0; }
+  bool exclusive() const { return taken; }   // ask SteamVR to keep the buttons from the game
+  void grabbed() { taken = true; }
+  // No offset was pressed (the hand isn't held): it counts, and takes the buttons.
+  bool reset(bool pressed) { if (pressed) taken = true; return pressed; }
+  // Lock it in was pressed (the hand isn't held or moving back): it counts once the buttons are taken.
+  bool done(bool pressed) {
+    if (!pressed) return false;
+    if (taken) return true;
+    ++triggerLeft;
+    return false;
+  }
+};
+
 // Size of the drawing plane for the distance-limit bubble (radius r, centred on the controller).
 // Seen from r + 0.2 m or further, the bubble's silhouette is at most r / sqrt(1 - (r/d)^2) <= 1.25 r
 // from the centre, so 2.4 r + 0.1 always contains it.

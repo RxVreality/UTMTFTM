@@ -507,15 +507,17 @@ static bool updateLine(cairo_t* c, std::vector<Button>& btn, double L, double R,
   return true;
 }
 
+// A small outlined word beside a title: "Beta" (the Windows version) or "Alpha" (lying down). x, y is its top left.
+static void wordTag(cairo_t* c, double x, double y, double w, const char* word) {
+  frame(c, x, y, w, 26, SIGNAL_TEXT, 1, 2);
+  caps(c, x + w / 2 - 2, y + 19, 15, word, SIGNAL_TEXT, 1, 1, 2.0);
+}
+
 static void pageHeader(cairo_t* c, std::vector<Button>& btn, int width, const std::string& game, LiveState live, bool confirmClose, DashPage page) {
   const double L = 44, R = width - 44;
   markTile(c, L, 20, 80, 64);
   const double titleW = caps(c, L + 94, 58, 42, "UTMTFTM", PAPER, 1, 0, 3.5);
-  if (g_betaTag) {
-    const double x = L + 94 + titleW + 16, y = 30, w = 76, h = 26;
-    frame(c, x, y, w, h, SIGNAL_TEXT, 1, 2);
-    caps(c, x + w / 2 - 2, y + 19, 15, "Beta", SIGNAL_TEXT, 1, 1, 2.0);
-  }
+  if (g_betaTag) wordTag(c, L + 94 + titleW + 16, 30, 76, "Beta");
   label(c, L + 95, 82, 15, "Use the medium to fix the medium");
   // Lying down got a tab of its own (29 November), so they're a little narrower than the four were.
   const int nTabs = 5;
@@ -2249,7 +2251,8 @@ void drawGuide(Canvas& cv, const GuideModel& m, std::vector<Button>& btn) {
 
 // ---------------------------------------------------------------- in-headset panel
 std::string panelKey(const PanelModel& m) {
-  std::string k = m.header + "|" + m.progress + "|" + m.chip + "|" + m.text + "|" + m.status + std::to_string(m.warn) + std::to_string(m.match);
+  std::string k = m.header + "|" + m.progress + "|" + m.chip + "|" + m.text + "|" + m.status + std::to_string(m.warn) + std::to_string(m.note) +
+                  std::to_string(m.match);
   for (auto& kv : m.keys) k += "|" + kv.first + "=" + kv.second;
   return k;
 }
@@ -2293,7 +2296,10 @@ void drawPanel(Canvas& cv, const PanelModel& m) {
   text(c, x0, row, tsize, m.text, true, PAPER);
 
   double sy = 184, sl = panelLeft(cv, sy - 8);
-  if (!m.status.empty()) text(c, sl, sy, 23, m.status, m.warn, m.warn ? ALERT : PAPER, m.warn ? 1 : 0.8, 0, panelRight(cv, sy - 8) - sl);
+  if (!m.status.empty()) {
+    const bool strong = m.warn || m.note;
+    text(c, sl, sy, 23, m.status, strong, m.warn ? ALERT : m.note ? acc : PAPER, strong ? 1 : 0.8, 0, panelRight(cv, sy - 8) - sl);
+  }
 
   // what the other buttons do, along the bottom
   double ry = cv.h - 72;
@@ -2325,6 +2331,12 @@ void drawMessage(Canvas& cv, const std::string& title, const std::string& sub, b
 void drawIcon(Canvas& cv) {
   cv.clear();
   markTile(cv.c, 0, 0, cv.w, cv.h);
+}
+void drawIcon(Canvas& cv, Accent a) {
+  const Accent was = g_accent;
+  setAccent(a);
+  drawIcon(cv);
+  setAccent(was);
 }
 
 // ---------------------------------------------------------------- the Update page
@@ -2617,7 +2629,8 @@ void drawLie(Canvas& cv, const LieModel& m, std::vector<Button>& btn) {
   const std::string recenter = m.frame ? "Hold the Steam button to recenter" : "Recenter the way you normally do";
 
   // The full page: the picture, the switch and how to use it, your height.
-  text(c, L, 138, 27, "Play lying down", true, PAPER);
+  const double titleW = text(c, L, 138, 27, "Play lying down", true, PAPER);
+  wordTag(c, L + titleW + 18, 116, 86, "Alpha");  // J4, 2026-12-01: lying down is alpha, on both versions
   text(c, L, 164, 18, "Turns the whole game to match how you're lying, so lying on your back feels like sitting up. Best when you don't walk around.", false, DIM, 1, 0, R - L);
   const double py = 190, ph = 292, pw = 540;
   lieScene(c, L, py, pw, ph, m.standing);

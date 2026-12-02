@@ -1,28 +1,30 @@
-A lying-down mode, for playing on your back.
+A fix for placing a hand in games that pause when SteamVR's menu opens, and lying down is now marked Alpha. Worth updating if one of your games pauses when you open the SteamVR menu.
 
 **How it works**
 
-- **Lie down tab:** switch it on, lie down the way you'll play and recenter (hold the Steam button on a Frame). Your view and controllers turn so the game is the right way up, with the floor below your chin. Sitting or standing height and eye height are adjustable. To go back, sit up and recenter, or switch it off.
-- **Pose turn:** SteamVR flattens any tilt you give its play space (I gave the real SteamVR a play space tilted 85 degrees and it came back level), so the add-on turns every tracked pose, headset included, on its way into SteamVR. About 60 ns per pose.
-- **Streaming (Steam Link):** the headset corrects each frame at the last moment against its own tracking, which knows nothing about the turn, and that showed up as a black, swinging picture. The add-on now takes the turn back out of the head pose that goes out with each frame.
-- **Room view and the Frame's dashboard:** room view draws your real room from where SteamVR thinks your head is, and over Steam Link the Frame places the PC's dashboard panels in your real room. So the game turns back upright while either is open, and turns again when it closes.
+- **Buttons while placing:** some games, Into the Radius 2 among them, pause when the SteamVR menu opens and stay paused after it shuts, until you click Resume with the trigger. UTMTFTM took over the controller buttons the moment the menu shut, and the trigger is also what locks a hand in, so that click ended the placing before you'd grabbed anything. Now the buttons stay with the game until you grab your hand (or press No offset), and a trigger pulled before that is left to the game. Thanks to Nailbunny79 for the report ([#6](https://github.com/RxVreality/UTMTFTM/issues/6)).
+- **A heads-up on the panel:** until your first grab, the panel next to your hand says **Can't see your hands? Unpause the game first.**
+- **Alpha label:** the Lie down page now says Alpha, on Windows and on the Frame. It's new, and so far only I've tried it.
+- **Purple tab over Steam Link:** streaming from a Frame to the PC, the PC's tab on the dashboard bar showed the Frame's yellow hand. The Frame looks a tab's icon up by the overlay's name, and both copies used the same name. The PC copy has its own now.
 
-More in the [README](https://github.com/RxVreality/UTMTFTM#lying-down).
-
-**Tested on:** a Steam Frame on its own, and the Frame streaming to my Windows 11 PC over Steam Link (SteamVR 2.18), with room view in a game both ways. I also played Half-Life: Alyx over Steam Link to check the hands don't drop through the floor ([#5](https://github.com/RxVreality/UTMTFTM/issues/5), [#3](https://github.com/RxVreality/UTMTFTM/issues/3)), and they didn't. That's one session on one setup and nothing in 0.6.5 targets it, so both issues stay open until the people who reported them have tried it.
+**Tested on:** the Frame streaming to my Windows 11 PC over Steam Link on SteamVR 2.19, placing hands in Into the Radius 2 from its pause menu, and it worked: Resume with the trigger unpaused the game, then I grabbed, moved and locked in the hand as usual. I also ran the real SteamVR 2.19 with no headset and a pretend controller, with a fake game and a fake copy of UTMTFTM, and both got the trigger press before the grab. On the Frame on its own, I built 0.6.6 on the headset, it passed every test there and it's installed, but I haven't played a game on it with this version yet.
 
 **Caveats, up front**
 
-- Not tried with Virtual Desktop, Quest Link or ALVR. Those set the headset up before the add-on loads, so the streaming fix can't reach them, and I expect the picture to swing when you lie down there.
+- Until you grab your hand, the game sees your buttons as well, so anything you press then also does what it does in the game.
+- One thing I found while testing: once you've grabbed, UTMTFTM asks SteamVR to keep the buttons from the game, but in the no-headset test the fake game still got the trigger. The fake copy of UTMTFTM isn't set up quite like the real one, so I don't know yet whether the real one does better. If your game reacts when you lock a hand in, please tell me.
+- Lying down hasn't changed since 0.6.5, apart from the label. Not tried with Virtual Desktop, Quest Link or ALVR: those set the headset up before the add-on loads, so the streaming fix can't reach them, and I expect the picture to swing when you lie down there.
 - Still a work in progress: on a Frame on its own with no game running, room view while lying down warps the top of the picture and doesn't show your room. Open room view from inside a game for now.
 - The Windows version is still a beta. More can go wrong on a PC (streaming apps, lots of headsets), and I've used it less.
 - No other changes.
 
-**Updating from 0.6.2 or later:** tap **Update** at the bottom of UTMTFTM's page. On Windows it hands `UTMTFTM-Setup-0.6.5.exe` to your web browser: open it when it's downloaded, and SteamVR can stay open. On a Frame it downloads, checks and installs it while you play. Either way 0.6.5 starts the next time SteamVR does. If the Update button doesn't work for you, download the installer below instead. It isn't code-signed yet, so Windows may show a blue warning: click **More info**, then **Run anyway**.
+More in the [README](https://github.com/RxVreality/UTMTFTM#using-it).
 
-**Updating from 0.6.1 or earlier on Windows:** download `UTMTFTM-Setup-0.6.5.exe` below with your web browser and run it, rather than using 0.6.1's own Update button, which does it out of sight.
+**Updating from 0.6.2 or later:** tap **Update** at the bottom of UTMTFTM's page. On Windows it hands `UTMTFTM-Setup-0.6.6.exe` to your web browser: open it when it's downloaded, and SteamVR can stay open. On a Frame it downloads, checks and installs it while you play. Either way 0.6.6 starts the next time SteamVR does. If the Update button doesn't work for you, download the installer below instead. It isn't code-signed yet, so Windows may show a blue warning: click **More info**, then **Run anyway**.
 
-**Installing it fresh on Windows:** close SteamVR, run `UTMTFTM-Setup-0.6.5.exe` from below, and start SteamVR again. No admin rights needed.
+**Updating from 0.6.1 or earlier on Windows:** download `UTMTFTM-Setup-0.6.6.exe` below with your web browser and run it, rather than using 0.6.1's own Update button, which does it out of sight.
+
+**Installing it fresh on Windows:** close SteamVR, run `UTMTFTM-Setup-0.6.6.exe` from below, and start SteamVR again. No admin rights needed.
 
 **Installing it fresh on a Frame:** turn on Developer Mode in Steam's System settings, open Konsole from the **+** on the bottom bar, and paste this:
 

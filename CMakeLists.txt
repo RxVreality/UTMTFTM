@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(utmtftm VERSION 0.6.5 LANGUAGES CXX)
+project(utmtftm VERSION 0.6.6 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -207,6 +207,11 @@ if(WIN32)
   add_executable(real_lie_check tests/real_steamvr/real_lie_check.cpp)
   target_link_libraries(real_lie_check PRIVATE openvr_api)
   set_target_properties(real_lie_check PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/dist/real_steamvr)
+  # Who gets the trigger while placing: the game before the first grab, UTMTFTM alone after. run.ps1 -Check real_input_check.
+  add_executable(real_input_check tests/real_steamvr/real_input_check.cpp)
+  target_link_libraries(real_input_check PRIVATE openvr_api d3d11 dxgi)
+  set_target_properties(real_input_check PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/dist/real_steamvr)
+  add_dependencies(real_input_check input_files)  # reads dist/input/actions.json, the manifest the add-on ships
   add_executable(real_hook_check tests/real_steamvr/real_hook_check.cpp)
   target_link_libraries(real_hook_check PRIVATE openvr_api d3d11 dxgi)
   set_target_properties(real_hook_check PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/dist/real_steamvr)

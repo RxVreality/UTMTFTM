@@ -95,6 +95,8 @@ struct World {
 } g;
 
 std::atomic<int> g_dashUploads{0}, g_otherUploads{0}, g_rawUploads{0}, g_savedShots{0};
+std::atomic<int> g_frameIconUploads{0}, g_frameIconYellow{0}, g_frameIconPurple{0};
+std::atomic<int> g_pcIconUploads{0}, g_pcIconYellow{0}, g_pcIconPurple{0};
 // How long handing SteamVR an image other than the dashboard takes. My log over Virtual Desktop: 43.6 ms a frame for the
 // bubble, against about 7 to draw it, so most of it was the handover.
 std::atomic<int> g_slowHandoverMs{0};
@@ -208,6 +210,7 @@ bool sysPollEvent(void*, vr::VREvent_t* ev, uint32_t) {
 // ---------------------------------------------------------------- IVROverlay
 vr::EVROverlayError ovDashboard(void*, const char* key, const char*, vr::VROverlayHandle_t* main, vr::VROverlayHandle_t* thumb) {
   say("CreateDashboardOverlay %s", key);
+  check(!strcmp(key, "utmtftm.dashboard"), "the Frame's dashboard tab keeps its key (the PC's is utmtftm.pc.dashboard)");
   *main = kOverlayDash;
   *thumb = kOverlayThumb;
   return vr::VROverlayError_None;
@@ -247,6 +250,8 @@ bool ovPollEvent(void*, vr::VROverlayHandle_t h, vr::VREvent_t* ev, uint32_t) {
 }
 
 // Copies the texture back out with Vulkan, the way the compositor would read it, and saves what's really in it.
+// Pixels by colour in the last image saved: the accent's yellow (#ffd200) and purple (#bf00ff).
+std::atomic<int> g_lastYellow{0}, g_lastPurple{0};
 void saveTexture(const vr::VRVulkanTextureData_t& t, const std::string& name) {
   const char* dir = std::getenv("FAKE_STEAMVR_SHOTS");
   if (!dir) return;
@@ -308,6 +313,7 @@ void saveTexture(const vr::VRVulkanTextureData_t& t, const std::string& name) {
   const int stride = cairo_image_surface_get_stride(s);
   const uint8_t* src = static_cast<const uint8_t*>(mapped);
   uint64_t inked = 0;
+  int yellow = 0, purple = 0;
   for (uint32_t y = 0; y < t.m_nHeight; ++y)
     for (uint32_t x = 0; x < t.m_nWidth; ++x) {
       const uint8_t* p = src + (size_t(y) * t.m_nWidth + x) * 4;
@@ -315,7 +321,11 @@ void saveTexture(const vr::VRVulkanTextureData_t& t, const std::string& name) {
       const unsigned a = p[3];
       d[0] = uint8_t(p[2] * a / 255); d[1] = uint8_t(p[1] * a / 255); d[2] = uint8_t(p[0] * a / 255); d[3] = uint8_t(a);
       if (a) ++inked;
+      if (a > 200 && p[0] > 220 && p[1] > 180 && p[2] < 60) ++yellow;
+      if (a > 200 && p[0] > 160 && p[0] < 220 && p[1] < 40 && p[2] > 220) ++purple;
     }
+  g_lastYellow = yellow;
+  g_lastPurple = purple;
   cairo_surface_mark_dirty(s);
   cairo_surface_write_to_png(s, (std::string(dir) + "/" + name + ".png").c_str());
   cairo_surface_destroy(s);
@@ -339,10 +349,22 @@ vr::EVROverlayError ovTexture(void*, vr::VROverlayHandle_t h, const vr::Texture_
     ++g_failures;
     say("FAIL a Vulkan texture with something missing");
   }
-  if (h == kOverlayDash) {
+  uint64_t pcThumb = 0;
+  {
+    std::lock_guard<std::mutex> lock(g.m);
+    auto it = g.overlays.find("utmtftm.pc.dashboard.thumb");
+    if (it != g.overlays.end()) pcThumb = it->second;
+  }
+  if (h == kOverlayThumb || (pcThumb && h == pcThumb)) {
+    const bool pc = h != kOverlayThumb;
+    saveTexture(vk, pc ? "icon-pc" : "icon-frame");
+    (pc ? g_pcIconYellow : g_frameIconYellow) = g_lastYellow.load();
+    (pc ? g_pcIconPurple : g_frameIconPurple) = g_lastPurple.load();
+    ++(pc ? g_pcIconUploads : g_frameIconUploads);
+  } else if (h == kOverlayDash) {
     const int n = ++g_dashUploads;
     if (g_savedShots < 40) { ++g_savedShots; saveTexture(vk, "dashboard-" + std::to_string(n)); }
-  } else if (h != kOverlayThumb) {
+  } else {
     const int n = ++g_otherUploads;
     if (n <= 3 || n % 60 == 0) { if (g_savedShots < 40) { ++g_savedShots; saveTexture(vk, "placing-" + std::to_string(n)); } }
   }
@@ -803,6 +825,12 @@ void scenarioPlace() {
   setScene(kGamePid);
   wait(3500);  // long enough for the program to see the game and the driver
   check(g_dashUploads > 0, "the dashboard page reached SteamVR as a Vulkan texture", g_dashUploads);
+  // J4, 29 November 2026: over Steam Link the PC's tab showed the Frame's yellow hand. The Frame's bar finds the PC's
+  // icon by name on the Frame, so the Frame copy keeps the PC's purple one under the PC's name.
+  check(g_frameIconUploads > 0 && g_frameIconYellow > 2000 && g_frameIconPurple == 0, "the Frame's own dashboard icon is yellow",
+        g_frameIconYellow);
+  check(g_pcIconUploads > 0 && g_pcIconPurple > 2000 && g_pcIconYellow == 0,
+        "the PC's dashboard icon, for a Frame streaming the PC, is there under utmtftm.pc.dashboard.thumb and purple", g_pcIconPurple);
   check(gap(fakeserver::seenPose(kLeft), kLeftStart) < 1e-4, "nothing moves before anything's been placed", gap(fakeserver::seenPose(kLeft), kLeftStart) * 1000);
 
   click("place_left");

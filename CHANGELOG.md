@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.6
+
+Changed:
+
+- Lying down is marked **Alpha** on its page, on both the Windows and the Steam Frame versions. It's new, and so far only I've tried it.
+
+Fixed:
+
+- Placing a hand in a game that pauses when SteamVR's menu opens, like Into the Radius 2. The game stays paused after the menu shuts until you press Resume with the trigger, and UTMTFTM took that trigger press as **Lock it in**, so the placing ended before you could grab anything and the game never got the click. Now your buttons stay with the game until you grab your hand (or press No offset), so you can unpause first, and the trigger only locks it in after that. Thanks to [Nailbunny79](https://github.com/Nailbunny79) for the report.
+- Streaming from a Steam Frame to the PC over Steam Link, the PC's tab on the dashboard bar showed the Frame's yellow hand. It shows the purple one now.
+
 ## 0.6.5
 
 New:

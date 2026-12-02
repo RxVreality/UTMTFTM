@@ -4,7 +4,7 @@
 # playing and cuts this script as soon as the check program ends. That's expected, and the other jobs wait about a minute for it.
 # -Gate, or UTMTFTM_HEAVY_GATE, is an optional script that queues heavy jobs on a busy PC. Without one it just runs.
 # -Check picks the program: real_hook_check (the button hook, the default), real_upload_check (overlay pictures with a busy graphics
-# card) or real_lie_check (lying-down mode's turned play space).
+# card), real_lie_check (lying-down mode's turned play space) or real_input_check (who gets the trigger while a hand's being placed).
 param([string]$Root = (Resolve-Path "$PSScriptRoot\..\..").Path, [string]$Gate = $env:UTMTFTM_HEAVY_GATE, [string]$Check = 'real_hook_check')
 $ErrorActionPreference = 'Continue'
 $useGate = $Gate -and (Test-Path $Gate)
@@ -35,6 +35,12 @@ Copy-Item "$Root\dist\real_steamvr\driver_testctl.dll" "$rt\testctl\bin\win64\" 
   "driver_null": { "enable": true }
 }
 '@ | Set-Content "$rt\config\steamvr.vrsettings" -Encoding ascii
+if ($Check -eq 'real_input_check') {
+  # SteamVR's own menu opens by itself here and keeps the game's controls from it. A hand is only placed with the menu shut, so no menu.
+  $s = Get-Content "$rt\config\steamvr.vrsettings" -Raw | ConvertFrom-Json
+  $s | Add-Member -NotePropertyName dashboard -NotePropertyValue ([pscustomobject]@{ enableDashboard = $false }) -Force
+  $s | ConvertTo-Json -Depth 5 | Set-Content "$rt\config\steamvr.vrsettings" -Encoding ascii
+}
 # Wherever SteamVR is on this PC: since the 2026-11-15 reinstall it's in the Steam library on F:.
 $steamvr = @('F:\SteamLibrary\steamapps\common\SteamVR', 'C:\Program Files (x86)\Steam\steamapps\common\SteamVR') | Where-Object { Test-Path "$_\bin\win64\vrserver.exe" } | Select-Object -First 1
 $paths = @{ config = @("$rt\config"); external_drivers = @("$Root\dist\driver", "$rt\testctl"); jsonid = 'vrpathreg'; log = @("$rt\logs"); runtime = @($steamvr); version = 1 } | ConvertTo-Json
@@ -47,6 +53,18 @@ $env:LOCALAPPDATA = "$rt\localapp"
 Set-Location "$Root\dist\real_steamvr"
 $started = (Get-Date).AddSeconds(-1).ToString('o')
 "start $(Get-Date)" | Set-Content $out
+if ($Check -eq 'real_input_check') {
+  # Its pretend UTMTFTM is a second program. Started from the check, the PC's guard cuts it as part of the gate's job the moment the
+  # test SteamVR comes up (it reads that as me playing, 2026-12-01). Started through Windows, like after.ps1, it isn't in that family.
+  # It gets this script's environment (the test SteamVR's paths), waits for the check's shared file, then for the game to connect.
+  Remove-Item "$Root\dist\real_steamvr\real_input_check.shm" -Force -ErrorAction SilentlyContinue
+  Copy-Item "$Root\dist\real_steamvr\real_input_check.exe" "$Root\dist\real_steamvr\real_input_overlay.exe" -Force
+  $envBlock = @(Get-ChildItem env: | ForEach-Object { "$($_.Name)=$($_.Value)" })
+  $si = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ EnvironmentVariables = [string[]]$envBlock; ShowWindow = [uint16]0 }
+  $ov = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
+    CommandLine = "`"$Root\dist\real_steamvr\real_input_overlay.exe`" overlay"; CurrentDirectory = "$Root\dist\real_steamvr"; ProcessStartupInformation = $si }
+  "pretend UTMTFTM started apart, pid $($ov.ProcessId), code $($ov.ReturnValue)" | Add-Content $out
+}
 $proc = Start-Process -FilePath "$Root\dist\real_steamvr\$Check.exe" -RedirectStandardOutput "$rt\check_out.txt" -RedirectStandardError "$rt\check_err.txt" -PassThru -WindowStyle Hidden
 
 # Started apart from this script, so it isn't cut along with it.
