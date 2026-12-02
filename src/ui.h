@@ -431,14 +431,18 @@ struct PanelModel {
   std::string text;       // the one instruction
   std::string status;     // offset readout / warning
   bool warn = false;
+  bool note = false;      // the status line is a heads-up: bold, in the accent colour
   bool match = false;     // match-ghost mode (different accent)
   std::vector<std::pair<std::string, std::string>> keys;  // footer: {"A / X", "No offset"}, ...
 };
+// Shown before the first grab while a game runs: some games stay paused in their own menu after SteamVR's shuts.
+inline constexpr const char* kPauseNote = "Can't see your hands? Unpause the game first.";
 std::string panelKey(const PanelModel& m);
 void drawPanel(Canvas& cv, const PanelModel& m);
 void drawMessage(Canvas& cv, const std::string& title, const std::string& sub, bool good);
 
 void drawIcon(Canvas& cv);
+void drawIcon(Canvas& cv, Accent a);  // in that colour, whichever this build uses
 
 // Human wording for an offset: "3.2 cm forward, 1.0 cm up, turned 12°" / "No offset".
 std::string friendlyOffset(const Offset& o);

@@ -157,7 +157,7 @@ None of these need a headset or SteamVR. Run them with `build.cmd`, or `build.sh
 - Touches recorded on a real Frame. On 7 November one take with Capacitive touches on had none, probably because the thumb moved during the countdown. The log now says what each take heard (`macros: stopped listening`), so the next one can be read back.
 
 - Any controller other than the Steam Frame's and the Quest 3's on real hardware.
-- The game ignoring buttons while you place a hand. UTMTFTM asks for that with `k_nActionSetOverlayGlobalPriorityMin`.
+- The game ignoring buttons while you place a hand. UTMTFTM asks for that with `k_nActionSetOverlayGlobalPriorityMin`. A test on the real SteamVR 2.19 (tests/real_steamvr/real_input_check.cpp) with a stand-in for UTMTFTM found the game still got the trigger once it asked. The stand-in has no app manifest of its own, so whether the real UTMTFTM gets its way isn't known yet. Before your first grab the buttons are left with the game on purpose, so a game that paused for SteamVR's menu can be carried on: that part the same test did prove, both the game and UTMTFTM get the trigger.
 - Any layout from the bindings page in a real game. What's written matches SteamVR's own translation and uses the settings route that's worked for offsets, but only a game can show it's right.
 - Whether SteamVR's chords work the same for OpenXR games as for SteamVR Input ones.
 - Fine adjust in a headset: which hand SteamVR says is holding the laser, and whether a game keeps drawing the hand behind the dashboard.

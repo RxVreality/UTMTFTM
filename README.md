@@ -25,7 +25,7 @@ There's more detail and the test setup in [docs/how-it-works.md](docs/how-it-wor
 ## Tested on
 
 - **Steam Frame, native:** hand offsets, bindings, combos and macros, Decaf, lying down. Mostly Pavlov Shack, Forefront and Titan Isles.
-- **Steam Frame streaming to a Windows 11 PC over Steam Link (SteamVR 2.18):** hand offsets, macros, lying down. Pavlov, Forefront, The Light Brigade, VRChat, Half-Life: Alyx.
+- **Steam Frame streaming to a Windows 11 PC over Steam Link (SteamVR 2.18, and 2.19 for hand offsets):** hand offsets, macros, lying down. Pavlov, Forefront, The Light Brigade, VRChat, Half-Life: Alyx, Into the Radius 2.
 - **Quest 3 over Virtual Desktop to the same PC:** hand offsets (Bonelab, Pavlov) and the stick drift fix, on my own worn sticks.
 
 Every push is built and tested automatically on GitHub, including an ARM64 run of the Frame build against a simulated SteamVR. None of the tests need a headset.
@@ -96,7 +96,7 @@ Start your game first, then:
 
 1. Open the SteamVR dashboard and click the yellow hand (purple on Windows). The top right should say **Live in game**.
 2. Click **Move** under the hand to fix, or **Move both hands**.
-3. Close the dashboard.
+3. Close the dashboard. If the game paused and you see its menu or just a pointer instead of your hands, unpause it first: your buttons stay with the game until you grab.
 4. Reach over with your other hand, squeeze grip and drag the hand into place. A bubble shows how far it can go (15 cm unless you change it). Let go outside it and the hand is pulled back. Rotation isn't limited.
 5. Pull the trigger to lock it in.
 
@@ -139,6 +139,8 @@ It's saved per controller and works in every game and in SteamVR's own menus. A 
 I've run the check on my own Quest 3 over Virtual Desktop, and the flick hold was tuned on recordings of those checks plus made-up worn sticks in the tests. I haven't had a stick that rests off-center yet, so reports from one are very welcome.
 
 ## Lying down
+
+**Alpha.** This one is new and has only been tried on my own setups, so expect rough edges and tell me what breaks.
 
 For playing on your back, in bed or on the sofa. Switch it on, lie down and recenter, and your view and controllers turn so the game is the right way up: where your face points becomes straight ahead, and the floor ends up below your chin instead of behind your head.
 
