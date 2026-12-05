@@ -199,6 +199,17 @@ bool setDriverRegistered(bool on, const std::string& driverDir) {
   return code == 0;
 }
 
+// winmm is loaded here, on the first click, so a dashboard nobody clicks never loads any audio code.
+void playWav(const void* wav) {
+  using PlaySoundFn = BOOL(WINAPI*)(LPCWSTR, HMODULE, DWORD);
+  static const PlaySoundFn play = [] {
+    HMODULE m = LoadLibraryW(L"winmm.dll");
+    return m ? reinterpret_cast<PlaySoundFn>(GetProcAddress(m, "PlaySoundW")) : nullptr;
+  }();
+  // SND_ASYNC (1) returns at once, SND_NODEFAULT (2) makes no beep if it can't play, SND_MEMORY (4) plays from memory.
+  if (play) play(static_cast<LPCWSTR>(wav), nullptr, 0x0001 | 0x0002 | 0x0004);
+}
+
 }  // namespace platform
 
 // ---------------------------------------------------------------- for the updater (update.h)

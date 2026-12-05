@@ -160,6 +160,10 @@ add_executable(test_liedown tests/test_liedown.cpp)
 add_executable(test_update tests/test_update.cpp src/update.cpp ${PLATFORM_SRC})
 target_link_libraries(test_update PRIVATE ${JSON_LIBS} ${THREAD_LIBS})
 
+# The click sounds: the sound data, which tap gets which, and what a tap costs (timed with the volume at zero).
+add_executable(test_uisound tests/test_uisound.cpp ${PLATFORM_SRC})
+target_link_libraries(test_uisound PRIVATE ${COMMON_LIBS})
+
 # Decaffeinate's filter on made-up hands: how much shake it takes out and how late it makes a moving hand.
 add_executable(test_decaf tests/test_decaf.cpp)
 target_link_libraries(test_decaf PRIVATE ${CAIRO_LIBS})

@@ -9,6 +9,7 @@ dist/test_ghost
 dist/test_macro
 dist/test_liedown
 dist/test_update
+dist/test_uisound
 mkdir -p build/decaf
 dist/test_decaf build/decaf
 dist/test_session

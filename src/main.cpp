@@ -24,6 +24,7 @@
 #include "sticks.h"
 #include "store.h"
 #include "ui.h"
+#include "uisound.h"
 #include "update.h"
 #include "decaf.h"
 #include "liedown.h"
@@ -1388,6 +1389,7 @@ struct App {
     if (const Button* hb = hitButton(buttons, x, y)) {
       const std::string id = hb->id;  // copy: buttons are rebuilt on the next draw
       logf("click %s%s", id.c_str(), hb->enabled ? "" : " (greyed)");
+      uisound::play(uisound::kindFor(id, hb->enabled));
       // A newer version: its page, from any page's header, and back to where you were.
       if (id == "update_open") {
         if (page != DashPage::Update) beforeUpdate = page;

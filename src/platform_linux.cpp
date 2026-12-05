@@ -185,6 +185,7 @@ uint64_t pageFaults() {
 }
 
 std::string raisePriority() { return "processor priority unchanged (the Frame never needed it)"; }
+void playWav(const void*) {}  // no click sounds on the Frame yet
 
 double cpuSeconds() {
   rusage u{};

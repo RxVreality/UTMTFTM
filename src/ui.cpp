@@ -2553,7 +2553,6 @@ static void aheadArrow(cairo_t* c, double x0, double y0, double x1, double y1) {
 // What it does, as a picture: you lying on a bed in your room looking at the ceiling, and you upright in the game looking
 // ahead. The accent arrow is straight ahead in both. The game's floor is beyond your feet in the room, under you in the game.
 static void lieScene(cairo_t* c, double x, double y, double w, double h, bool standing) {
-  frame(c, x, y, w, h, LINE, 1, 2);
   const double half = w / 2, bot = y + h - 46;
   // ---- in your room
   const double rx = x + 30, rw = half - 56;
