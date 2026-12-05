@@ -32,6 +32,7 @@ static void useFrameController() {
 
 int main(int argc, char** argv) {
   std::string out = argc > 1 ? argv[1] : ".";
+  fitCheckOn(true, false);
 
   // the preview shows whichever controller SteamVR reports, and each hand's own
   {
@@ -243,7 +244,7 @@ int main(int argc, char** argv) {
         drawUpdate(cv, busy, ub);
         cv.savePNG(out + "/update_page_downloading.png");
         UpdateModel failed = frame;
-        failed.error = "The download didn't match what GitHub lists, so it wasn't installed. Try again.";
+        failed.error = "The download did not match what GitHub lists, so it was not installed. Try again.";
         drawUpdate(cv, failed, ub);
         cv.savePNG(out + "/update_page_failed.png");
         UpdateModel done = frame;
@@ -365,8 +366,8 @@ int main(int argc, char** argv) {
       for (size_t j = i + 1; j < b.size(); ++j)
         if (b[i].id.rfind("nudge_", 0) == 0 || b[j].id.rfind("nudge_", 0) == 0)
           CHECK(b[i].x + b[i].w <= b[j].x || b[j].x + b[j].w <= b[i].x || b[i].y + b[i].h <= b[j].y || b[j].y + b[j].h <= b[i].y);
-    CHECK(nudgeHint("nudge_0_4_m", false) == "Turns your left hand 1\xC2\xB0 to the left.");
-    CHECK(nudgeHint("nudge_1_0_p", true) == "Moves your right hand 1 cm forward.");
+    CHECK(nudgeHint("nudge_0_4_m", false) == "Turns the left hand 1\xC2\xB0 to the left.");
+    CHECK(nudgeHint("nudge_1_0_p", true) == "Moves the right hand 1 cm forward.");
     CHECK(nudgeHint("place_left", false).empty());
     int h = 0, a = 0, d = 0;
     CHECK(!parseNudge("nudge_2_0_p", h, a, d) && !parseNudge("nudge_0_6_p", h, a, d) && !parseNudge("nudge_0_0_x", h, a, d) && !parseNudge("page_hands", h, a, d));
@@ -466,7 +467,7 @@ int main(int argc, char** argv) {
     q.match = true; q.header = "MATCH GHOST  \xC2\xB7  LEFT HAND"; q.chip = "GRIP"; q.text = "Grab the ghost with your right hand";
     q.status = "Then line it up exactly with your in-game left hand"; q.keys = {{"A / X", "Reset ghost"}, {"B / Y", "Cancel"}};
     drawPanel(cv, q); cv.savePNG(out + "/panel_match.png");
-    drawMessage(cv, "Saved for The Light Brigade", "Your hands are live in the game now.", true);
+    drawMessage(cv, "Saved for The Light Brigade", "Offsets are live in the game.", true);
     cv.savePNG(out + "/panel_saved.png");
     // Nailbunny79, 0.6.5: before the first grab in a game, the heads-up for a game still paused in its own menu.
     PanelModel g;
@@ -571,7 +572,7 @@ int main(int argc, char** argv) {
     DashModel lm = m; lm.maxCm = 30;  // after tapping 30 cm
     auto pl = render(lm, b1);
     CHECK(changed(base, pl, l30) > 200);
-    DashModel sm = m; sm.status = "Left hand reset. Live in the game now."; sm.statusGood = true;
+    DashModel sm = m; sm.status = "Left hand reset. Live in game."; sm.statusGood = true;
     CHECK(dashKey(sm) != dashKey(m));
     // DashFx: hover follows the laser, press clears on release and when the laser leaves
     DashFx fx;
@@ -588,7 +589,7 @@ int main(int argc, char** argv) {
     drawDashboard(cv, h, b1); cv.savePNG(out + "/dash_hover.png");
     h.down = "place_left";
     drawDashboard(cv, h, b1); cv.savePNG(out + "/dash_pressed.png");
-    DashModel g = r; g.hover = "reset_left"; g.status = "Left hand reset. Live in the game now."; g.statusGood = true;
+    DashModel g = r; g.hover = "reset_left"; g.status = "Left hand reset. Live in game."; g.statusGood = true;
     drawDashboard(cv, g, b1); cv.savePNG(out + "/dash_after_reset.png");
     DashModel e = r; e.hover = "reset_left"; e.status = "Left hand has no offset, so there's nothing to reset.";
     drawDashboard(cv, e, b1); cv.savePNG(out + "/dash_greyed_tap.png");
@@ -703,7 +704,7 @@ int main(int argc, char** argv) {
       paste(dash, x, top, k);
       dash.savePNG(out + "/accent_" + L.tag + "_dash_armed.png");
       {
-        // The "Now close the dashboard" bar, left of its Cancel button.
+        // The "Close the dashboard" bar, left of its Cancel button.
         const auto& px = dash.toRGBA();
         const int want[3] = {L.a == Accent::Yellow ? 255 : 191, L.a == Accent::Yellow ? 210 : 0, L.a == Accent::Yellow ? 0 : 255};
         int fill = 0, light = 0, dark = 0;
@@ -834,7 +835,7 @@ int main(int argc, char** argv) {
     l.out = {0, 0};
     DriftStick& r = s4.sticks[1];
     r.verdict = "No drift";
-    r.lines = {"Comes back to the middle", "every time. Left as it is."};
+    r.lines = {"Returns to center", "every time. Left as it is."};
     r.out = r.raw;
     shot(s4, "drift_result.png");
     DriftModel after = s4;
@@ -858,7 +859,7 @@ int main(int argc, char** argv) {
         s.drifts = false;
         s.verdictWarn = false;
         s.verdict = "No drift";
-        s.lines = {"Comes back to the middle", "every time. Left as it is."};
+        s.lines = {"Returns to center", "every time. Left as it is."};
         s.landed.clear();
         s.rest = {0, 0};
         s.dead = 0;
@@ -1018,5 +1019,7 @@ int main(int argc, char** argv) {
     }
   }
   printf("%s (%d failures)\n", fails ? "FAILED" : "PASSED", fails);
+  if (fitViolations()) { printf("FAIL: words that don't fit their borders (see the FIT lines above)\n"); ++fails; }
+  printf("fit: %d pictures checked, %d words too close to a border, too small or squeezed\n", fitPictures(), fitViolations());
   return fails ? 1 : 0;
 }

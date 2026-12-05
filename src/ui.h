@@ -27,6 +27,11 @@ struct Canvas {
   bool savePNG(const std::string& path);
 };
 
+// Test hook (see fitcheck.h): turn on, draw and save pictures, then ask how many words didn't fit their borders.
+void fitCheckOn(bool on, bool fatal = true);
+int fitViolations();
+int fitPictures();
+
 // The one colour that means "do this". Hi-vis yellow on the Steam Frame, electric purple (#bf00ff, with white on it) on
 // Windows, so the two copies can't be mixed up when a Frame streams from a PC (16 November). Each build starts with its
 // own; the tests set it to picture either.
@@ -436,7 +441,7 @@ struct PanelModel {
   std::vector<std::pair<std::string, std::string>> keys;  // footer: {"A / X", "No offset"}, ...
 };
 // Shown before the first grab while a game runs: some games stay paused in their own menu after SteamVR's shuts.
-inline constexpr const char* kPauseNote = "Can't see your hands? Unpause the game first.";
+inline constexpr const char* kPauseNote = "Hands not visible? Unpause the game first.";
 std::string panelKey(const PanelModel& m);
 void drawPanel(Canvas& cv, const PanelModel& m);
 void drawMessage(Canvas& cv, const std::string& title, const std::string& sub, bool good);

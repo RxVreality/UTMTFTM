@@ -653,12 +653,12 @@ inline Findings analyse(const CheckData& d) {
   const int pct = int(std::lround(f.offset * 100));
   if (!f.drifts) {
     f.verdict = "No drift";
-    f.lines = {"Comes back to the middle", "every time. Left as it is."};
+    f.lines = {"Returns to center", "every time. Left as it is."};
     return f;
   }
   if (f.offset >= 0.03f) {
     f.verdict = std::string("Drifts ") + wayName(std::atan2(c.y, c.x));
-    snprintf(b, sizeof b, "Rests %d%% off the middle.", pct);
+    snprintf(b, sizeof b, "Rests %d%% off center.", pct);
     f.lines.push_back(b);
   } else {
     f.verdict = "Drifts";
@@ -679,7 +679,7 @@ inline Findings analyse(const CheckData& d) {
   }
   if (f.spread > 0.04f) {
     f.lines.push_back("Lands in a different spot each");
-    snprintf(b, sizeof b, "time you let go, up to %d%% apart.", int(std::lround(f.spread * 100)));
+    snprintf(b, sizeof b, "time it is released, up to %d%% apart.", int(std::lround(f.spread * 100)));
     f.lines.push_back(b);
   }
   if (rest.jitter > 0.03f) {

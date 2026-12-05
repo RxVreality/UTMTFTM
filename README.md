@@ -150,7 +150,7 @@ For playing on your back, in bed or on the sofa. Switch it on, lie down and rece
 2. Lie down the way you'll play.
 3. Recenter (on a Frame, hold the Steam button). Or tap **Face forward**, and the game turns once you close the dashboard.
 
-**Your height in the game** sets sitting or standing, and the arrows next to **Eye height** set how high your eyes are. To go back, sit up and recenter, or switch it off. It suits games you play without walking around, and a game that tracks your body may think you're standing still.
+**Height in the game** sets sitting or standing, and the arrows next to **Eye height** set how high your eyes are. To go back, sit up and recenter, or switch it off. It suits games you play without walking around, and a game that tracks your body may think you're standing still.
 
 SteamVR flattens any tilt you give its play space, so the add-on turns every pose on its way into SteamVR instead. While it's on:
 
@@ -167,7 +167,7 @@ A simpler alternative to Steam's binding screen. With a game running, the **Bind
 
 ![Picking a new job for A in No Man's Sky on a Steam Frame](docs/guided-bindings.png)
 
-**Other jobs** lists what the game has that isn't on any button, and **Nothing** switches a button off. Those two are written into the game's binding, so they apply the next time the game starts, and the page says so. **Undo** takes back the last change, and **Put it all back** on the first screen takes back everything for that game.
+**Other actions** lists what the game has that isn't on any button, and **Nothing** switches a button off. Those two are written into the game's binding, so they apply the next time the game starts, and the page says so. **Undo** takes back the last change, and **Reset to the game's bindings** on the first screen takes back everything for that game.
 
 Lots of games tie a job to one hand (Titan Isles only jumps from the right hand's A), and a binding file can't move that to the other hand. So swaps made here are done by the driver instead: it sends one button's reports as the other's whenever that game runs. Changes are saved for the game you're in only.
 
@@ -192,7 +192,7 @@ This starts from the same translation SteamVR uses when a game has no bindings f
 
 ### Changing one button
 
-Tap the button on your own controller, and a yellow bar (purple on Windows) asks what it should do. Tap that on the controller above, or **Nothing** to switch it off. To swap your own buttons around, compare with your own controller. **Undo rewiring** takes it all back.
+Tap the button on your own controller, and a yellow bar (purple on Windows) asks what it should do. Tap that on the controller above, or **Nothing** to switch it off. To swap your own buttons around, compare with your own controller. **Reset remaps** takes it all back.
 
 You can also change one part of a control, which [MMeNDtal](https://github.com/MMeNDtal) asked for. Tap one of yours and pick under **Or one part**: one direction of the stick, its press or its touch. Tap a stick on the other controller and it asks which part, so a button can push a stick one way. If a game wants the stick pushed forward to jump, your Y can do it instead. A stick direction can press a button too, and the stick still moves as before. Set one direction to **Nothing** and it stops reaching the game while the other directions still work. Directions read as North, East, South and West, or as Y+, Y-, X+ and X-, switched with **Names** at the end of that row.
 
@@ -223,7 +223,7 @@ A combo is two or more controls held together that do one thing in the game. Tou
 ![Making thumb on A and B show the HUD in No Man's Sky](docs/guided-combos.png)
 
 1. With a game running, open the **Combos** tab and tap **A combo**.
-2. Tap the job it should do on your controller, or pick one from **Other jobs**.
+2. Tap the action it should trigger on your controller, or pick one from **Other actions**.
 3. Tap the buttons you'll hold. Once is a press, twice makes it a light touch, a third time drops it. Tap a stick and a row underneath offers one direction.
 4. Tap **Done**. If the job is already on a button, it works straight away. Otherwise it starts with the next launch, and the page says which.
 
@@ -236,7 +236,7 @@ Under the hood a combo is a chord in the game's binding file, the same thing Ste
 The other way round from a combo: one button plays a whole sequence. For example, B holds A, pulls the trigger, then lets go of both.
 
 1. With a game running, open **Combos** and tap **A macro**.
-2. Tap the button that should play it. That button stops doing its usual job in that game while the macro is saved, and the page says so in red.
+2. Tap the button that should play it. That button stops doing its default action in that game while the macro is saved, and the page says so in red.
 3. Tap **Start** and close the dashboard. A sign counts down, then do what the button should do. The game doesn't get your presses while it records. It stops 2 seconds after your last press and the dashboard opens again.
 4. It plays your steps back on the controller, numbered, so you can see what it heard. **Keep** saves it, **Do it again** re-records. No game restart needed.
 
@@ -250,7 +250,7 @@ Holding the controller the way you play doesn't add steps: anything already held
 
 Two switches at the bottom of the full page's list:
 
-- **Interview** asks one question at a time instead: what the button should do, whether that's right, which button, what holding it does, how fast, and a name.
+- **Guided** asks one question at a time instead: what the button should do, whether that's right, which button, what holding it does, how fast, and a name.
 - **Capacitive touches** lets resting a thumb on something count as well as pressing it, both for steps and for the button that plays the macro. Checking the steps then always shows a Capacitive touches row, where you keep or drop touches that didn't end in a press. It's off by default because thumbs brush past a lot.
 
 Macros don't run while the dashboard is open or while you're placing a hand.

@@ -246,7 +246,7 @@ void Updater::checkNow() {
       if (s.state == State::Opened && (!got || r.version == s.latest.version)) return;  // still the one the browser was given
       if (!got) {
         s.state = State::Failed;
-        s.error = "Couldn't reach GitHub to check for a newer version.";
+        s.error = "Could not reach GitHub to check for a newer version.";
         return;
       }
       s.latest = r;
@@ -278,7 +278,7 @@ void Updater::install() {
           s.opened = url;
           s.error.clear();
         } else {
-          s.error = std::string("Couldn't open your web browser. Get it from github.com/") + kRepo + ", under Releases.";
+          s.error = std::string("Could not open the web browser. Get it from github.com/") + kRepo + ", under Releases.";
         }
       });
       busy_ = false;
@@ -296,7 +296,7 @@ void Updater::install() {
     std::error_code ec;
     fs::create_directories(fs::u8path(dir_) / "update", ec);
     const std::string file = (fs::u8path(dir_) / "update" / a->name).u8string();
-    if (!fetch(a->url, file)) return fail("The download didn't finish. Check the connection and try again.");
+    if (!fetch(a->url, file)) return fail("The download did not finish. Check the connection and try again.");
     // Exactly the file GitHub lists, or nothing gets started.
     std::string want = a->sha256;
     if (want.empty())
@@ -305,7 +305,7 @@ void Updater::install() {
     const std::string got = sha256Hex(readAll(file));
     if (want.size() != 64 || got != want) {
       fs::remove(fs::u8path(file), ec);
-      return fail("The download didn't match what GitHub lists, so it wasn't installed. Try again.");
+      return fail("The download did not match what GitHub lists, so it was not installed. Try again.");
     }
     set([](Status& s) { s.state = State::Installing; });
     if (!start(file, false)) return fail("The installer stopped before it finished. Try again, or get it from the GitHub page.");

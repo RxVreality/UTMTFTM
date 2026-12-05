@@ -1615,8 +1615,8 @@ bool Page::applyNow(const std::string& from) {
   std::string layoutName = titleCase(from);
   for (const Headset& h : lib_.headsets) if (h.type == from) { layoutName = shortName(h); break; }
   if (asItWas) out["name"] = f.json.get("name", "Binding").asString() + ", with combos from UTMTFTM";
-  else out["name"] = from == yours_.type ? "Rewired by UTMTFTM" : layoutName + " layout, translated by UTMTFTM";
-  out["description"] = "Made by UTMTFTM from this game's " + from + " binding. Switch it back on the UTMTFTM page.";
+  else out["name"] = from == yours_.type ? "Remapped by UTMTFTM" : layoutName + " layout, translated by UTMTFTM";
+  out["description"] = "Made by UTMTFTM from this game's " + from + " binding. Reset it on the UTMTFTM page.";
   addCombos(out, combosHere(), *mine);
   out["app_key"] = gameKey_;
   // A game written for SteamVR Input can be told it's holding the other controller too. An OpenXR game's binding already
@@ -1913,7 +1913,7 @@ BindModel Page::model(const std::string& hover, const std::string& down) {
   bool anyNamed = false;
   for (const auto& rows : theirRows)
     for (const RowText& r : rows) anyNamed = anyNamed || !r.action.empty();
-  if (!m.hasGame) m.theirs.note = "Where everything sits";
+  if (!m.hasGame) m.theirs.note = "Controller layout";
   else if (theirGuide) m.theirs.note = "What " + gameName_ + " does by default, from " + guide()->from;
   else if (!theirBinding) m.theirs.note = gameName_ + " hasn't set this one up";
   else if (anyNamed) m.theirs.note = "What " + gameName_ + " has on it";
@@ -1925,7 +1925,7 @@ BindModel Page::model(const std::string& hover, const std::string& down) {
   const bool onLayout = !from.empty();
   m.layoutOn = onLayout && from == ref_.type;
   m.layoutOther = onLayout && from != ref_.type;
-  m.layoutName = ref_.type == yours_.type ? "Rewired" : refShort + " layout";
+  m.layoutName = ref_.type == yours_.type ? "Remapped" : refShort + " layout";
   const Wiring wired = theirP && yourP ? wiring(ref_.type, yours_.type) : Wiring{};
   auto wc = wiringChanges.find(ref_.type + ">" + yours_.type);
   m.wiringChanged = wc != wiringChanges.end() && !wc->second.empty();
@@ -1998,25 +1998,25 @@ BindModel Page::model(const std::string& hover, const std::string& down) {
           r.unused = a.unused;
         } else r.unused = shown && shown->ok && !r.bound;
       }
-    if (!m.hasGame) m.yours.note = "How it translates to the " + ref_.name;
-    else if (m.layoutOn) m.yours.note = ref_.type == yours_.type ? "Rewired by you" : "On the " + refShort + " layout";
+    if (!m.hasGame) m.yours.note = "Translated to the " + ref_.name;
+    else if (m.layoutOn) m.yours.note = ref_.type == yours_.type ? "Remapped by you" : "On the " + refShort + " layout";
     else if (m.layoutOther) {
       std::string otherName = titleCase(from);
       for (const Headset& h : lib_.headsets) if (h.type == from) { otherName = shortName(h); break; }
       m.yours.note = "On the " + otherName + " layout";
     }
-    else if (native->ok) m.yours.note = "As the developer set it";
+    else if (native->ok) m.yours.note = "As set by the developer";
     else if (!translatedFrom.empty()) {
       std::string otherName = titleCase(translatedFrom);
       for (const Headset& h : lib_.headsets) if (h.type == translatedFrom) { otherName = h.name; break; }
       m.yours.note = "SteamVR is translating the game's " + otherName + " bindings";
     } else if (yourGuide) m.yours.note = "From " + guide()->from;
-    else m.yours.note = "No bindings found yet. Play it once";
+    else m.yours.note = "No bindings found yet. Run the game once";
     if (m.hasGame && !combosHere().empty()) m.yours.note += ", plus " + std::to_string(combosHere().size()) + (combosHere().size() == 1 ? " combo" : " combos");
     auto sw = swaps.find(choiceKey());
     if (m.hasGame && sw != swaps.end() && !sw->second.empty()) m.yours.note += ", plus buttons swapped on the guided page";
   } else {
-    m.yours.note = yours_.type.empty() ? "Turn your controllers on" : "SteamVR has no description of this controller";
+    m.yours.note = yours_.type.empty() ? "Switch the controllers on" : "SteamVR has no description of this controller";
   }
   m.yours.title = yours_.name;
 
@@ -2084,7 +2084,7 @@ BindModel Page::model(const std::string& hover, const std::string& down) {
       if (t->click) chip("bind_way_click", "click", false);
       if (t->touch) chip("bind_way_touch", "touch", false);
     } else if (i) {
-      m.prompt = "Now tap what " + yourWords(armed_) + " should do, on the " + ref_.name + " above";
+      m.prompt = "Pick what " + yourWords(armed_) + " does, on the " + ref_.name + " above";
       if (is2D(*i) || i->touch) {
         m.chipsLabel = "Or one part";
         chip("bind_part_all", "", part.empty());
@@ -2180,7 +2180,7 @@ bool Page::wire(std::string mine, std::string their) {
     applyNow(ref_.type);
   } else reapply();
   std::string what;
-  if (!parts) what = !gameKey_.empty() && binding(ref_.type).ok ? "Rewired, and this game is on that layout now." : "Rewired.";
+  if (!parts) what = !gameKey_.empty() && binding(ref_.type).ok ? "Remapped. This game now uses that layout." : "Remapped.";
   else {
     std::string who = yourWords(mine);
     who[0] = char(std::toupper(static_cast<unsigned char>(who[0])));
@@ -2202,11 +2202,11 @@ bool Page::wire(std::string mine, std::string their) {
 
 void Page::clickGreyed(const std::string& id) {
   if (id == "bind_layout") {
-    if (ref_.type == yours_.type && !wiringChanges.count(ref_.type + ">" + yours_.type)) say("You're comparing your controller with itself. Tap one of its buttons to rewire it.");
+    if (ref_.type == yours_.type && !wiringChanges.count(ref_.type + ">" + yours_.type)) say("Comparing the controller with itself. Tap one of its buttons to remap it.");
     else say(gameName_ + " has no " + ref_.name + " bindings to translate. If you've never played it here, play it once.");
-  } else if (id == "bind_scope_game") say("Start a game to save a layout just for it.");
-  else if (id == "bind_reset_wiring") say("Nothing's been rewired for the " + ref_.name + ".");
-  else say("That isn't available right now.");
+  } else if (id == "bind_scope_game") say("Start a game to save a layout for that game only.");
+  else if (id == "bind_reset_wiring") say("Nothing is remapped for the " + ref_.name + ".");
+  else say("Not available right now.");
 }
 
 void Page::click(const std::string& id) {
@@ -2259,14 +2259,14 @@ void Page::click(const std::string& id) {
     armed_.clear();
     target_.clear();
     reapply();
-    saved("That button now does nothing.");
+    saved("That button is now unbound.");
     return;
   }
   if (id == "bind_reset_wiring") {
     wiringChanges.erase(ref_.type + ">" + yours_.type);
     armed_.clear();
     reapply();
-    saved("Back to the usual translation.");
+    saved("Using SteamVR's default translation.");
     return;
   }
   if (id == "bind_dev") {
@@ -2279,18 +2279,18 @@ void Page::click(const std::string& id) {
     } else {
       defaults.erase(yours_.type);
       if (!gameKey_.empty()) { games[choiceKey()].explicitly = false; reapply(); }
-      saved("All games are back to the developer's bindings.");
+      saved("All games use the developer's bindings again.");
     }
     return;
   }
   if (id == "bind_layout") {
-    const std::string layout = ref_.type == yours_.type ? "Your rewiring" : "The " + shortName(ref_) + " layout";
+    const std::string layout = ref_.type == yours_.type ? "Your remap" : "The " + shortName(ref_) + " layout";
     if (saveForGame_ && !gameKey_.empty()) {
       GameChoice& c = games[choiceKey()];
       c.from = ref_.type;
       c.explicitly = true;
       if (applyNow(ref_.type)) saved(layout + " is saved for " + gameName_ + ".");
-      else say("Couldn't save that for " + gameName_ + ".", 2);
+      else say("Could not save that for " + gameName_ + ".", 2);
       savePrefs();
     } else {
       defaults[yours_.type] = ref_.type;
@@ -2308,7 +2308,7 @@ void Page::click(const std::string& id) {
     return;
   }
   if (id.rfind("t:", 0) == 0) {
-    if (armed_.empty()) { say("To change what a button does, tap it on your own controller first."); return; }
+    if (armed_.empty()) { say("To change a button's action, tap it on your own controller first."); return; }
     const std::string their = id.substr(2);
     // A stick of theirs has parts: which way to push it, or its press. Your whole stick on it is just a stick, though.
     const Profile* theirP = lib_.profile(ref_.type);
@@ -2394,9 +2394,9 @@ ComboModel Page::comboModel(const std::string& hover, const std::string& down) {
   m.statusGood = statusKind == 1;
   const Profile* mine = lib_.profile(yours_.type);
   m.yours.title = yours_.name;
-  if (gameKey_.empty()) m.why = "A combo sets off something in one particular game, so it needs that game's list of actions.";
-  else if (!mine) m.why = yours_.type.empty() ? "Turn your controllers on." : "SteamVR has no description of this controller.";
-  else if (comboBase().empty()) m.why = "UTMTFTM hasn't seen this game's controls yet. Play it once, then come back.";
+  if (gameKey_.empty()) m.why = "A combo triggers an action in one particular game, so it needs that game's action list.";
+  else if (!mine) m.why = yours_.type.empty() ? "Switch the controllers on." : "SteamVR has no description of this controller.";
+  else if (comboBase().empty()) m.why = "No action list for this game yet. UTMTFTM reads it the first time the game runs.";
   m.canMake = m.why.empty();
   if (!m.canMake) { comboStep_ = 0; m.step = 0; }
   if (!mine) return m;
@@ -2457,9 +2457,9 @@ ComboModel Page::comboModel(const std::string& hover, const std::string& down) {
                                         : "Pushing " + r.name + " " + directionName(state) + " also does " + r.action + " on its own, so this may do both.";
     }
     for (const auto& [path, state] : picked_)
-      if (m.note.empty() && state == "touch" && path.find("/input/grip") != std::string::npos) m.note = "Just holding the controller usually counts as touching the grip, so Press is probably what you want there.";
-    if (m.note.empty() && picked_.size() == 1 && picked_.begin()->second == "touch") m.note = "With only one touch, this goes off whenever your thumb or finger brushes it.";
-    if (m.note.empty() && picked_.size() == 1 && isDirection(picked_.begin()->second)) m.note = "On its own, this goes off every time you push that way.";
+      if (m.note.empty() && state == "touch" && path.find("/input/grip") != std::string::npos) m.note = "Holding the controller usually registers as a grip touch, so Press is probably the better choice here.";
+    if (m.note.empty() && picked_.size() == 1 && picked_.begin()->second == "touch") m.note = "With a single touch, this triggers whenever a thumb or finger brushes it.";
+    if (m.note.empty() && picked_.size() == 1 && isDirection(picked_.begin()->second)) m.note = "On its own, this triggers every time the stick is pushed that way.";
 
     // The stick last tapped: touch it, press it, or push it one way.
     const Input* s = comboStick_.empty() ? nullptr : inputAt(*mine, comboStick_);
@@ -2512,10 +2512,10 @@ ComboModel Page::comboModel(const std::string& hover, const std::string& down) {
 
 void Page::comboClickGreyed(const std::string& id) {
   if (id == "combo_new") {
-    if (gameKey_.empty()) say("Start a game first. A combo sets off something in one particular game.");
-    else if (!lib_.profile(yours_.type)) say("Turn your controllers on first.");
-    else say("UTMTFTM hasn't seen " + gameName_ + "'s controls yet. Play it once, then come back.");
-  } else say("That isn't available right now.");
+    if (gameKey_.empty()) say("Start a game first. A combo triggers an action in one particular game.");
+    else if (!lib_.profile(yours_.type)) say("Switch the controllers on first.");
+    else say("UTMTFTM has no action list for " + gameName_ + " yet. It reads one the first time the game runs.");
+  } else say("Not available right now.");
 }
 
 void Page::comboClick(const std::string& id) {
@@ -2523,7 +2523,7 @@ void Page::comboClick(const std::string& id) {
   const Profile* mine = lib_.profile(yours_.type);
   if (!mine) return;
   if (id == "combo_new") {
-    if (combosHere().size() >= 6) { say("Six combos per game for now, because that's what fits. Remove one first."); return; }
+    if (combosHere().size() >= 6) { say("Limit: six combos per game. Remove one first."); return; }
     picked_.clear();
     comboStick_.clear();
     comboStep_ = 1;
@@ -2552,7 +2552,7 @@ void Page::comboClick(const std::string& id) {
     // Tapping a control on the list of combos just starts a new one with it.
     if (comboStep_ == 0) {
       if (comboBase().empty()) { comboClickGreyed("combo_new"); return; }
-      if (combosHere().size() >= 6) { say("Six combos per game for now, because that's what fits. Remove one first."); return; }
+      if (combosHere().size() >= 6) { say("Limit: six combos per game. Remove one first."); return; }
       picked_.clear();
       comboStick_.clear();
       comboStep_ = 1;
@@ -2600,7 +2600,7 @@ void Page::comboClick(const std::string& id) {
   }
   auto saved = [&](const std::string& what, bool ok) {
     if (ok) say(what + afterChange(), 1);
-    else say("Couldn't write " + gameName_ + "'s binding file. It's in the log.", 2);
+    else say("Could not write " + gameName_ + "'s binding file. See the log.", 2);
     savePrefs();
   };
   if (id.rfind("combo_pick_", 0) == 0) {
@@ -2933,7 +2933,7 @@ std::string Page::afterChange() {
   if (linking()) linksNow(&routes);
   else liveRoutes(&routes);
   liveCombos(&chords);
-  if (hookOk_ && hookHeard_ && routes && chords) return " Live in the game now.";
+  if (hookOk_ && hookHeard_ && routes && chords) return " Live in game.";
   return " It takes effect the next time " + gameName_ + " launches.";
 }
 
@@ -3147,11 +3147,11 @@ RecordedModel Page::recordedModel(const std::string& hover, const std::string& d
   m.statusWarn = statusKind == 2;
   m.statusGood = statusKind == 1;
   const Profile* mine = lib_.profile(yours_.type);
-  if (!hookOk_) m.why = "Restart SteamVR once to turn this on. The add-on has to be there from the start to hear your buttons.";
-  else if (gameKey_.empty()) m.why = "A macro belongs to one game, because what a button does is different in each.";
-  else if (!mine) m.why = yours_.type.empty() ? "Turn your controllers on." : "SteamVR has no description of this controller.";
-  else if (hookLate_) m.why = "SteamVR set your controllers up before UTMTFTM loaded, so it can't tell which button is which. Try restarting SteamVR.";
-  else if (!hookHeard_) m.why = "UTMTFTM hasn't heard a button from this controller yet. Press one. If this stays, restart SteamVR.";
+  if (!hookOk_) m.why = "Restart SteamVR to turn this on. The driver has to be loaded from the start to read button input.";
+  else if (gameKey_.empty()) m.why = "Macros are stored per game, since each game maps actions to buttons differently.";
+  else if (!mine) m.why = yours_.type.empty() ? "Switch the controllers on." : "SteamVR has no description of this controller.";
+  else if (hookLate_) m.why = "SteamVR enumerated the controllers before the driver loaded, so inputs can't be matched to buttons. Restart SteamVR.";
+  else if (!hookHeard_) m.why = "No input received from this controller yet. Press a button. If this persists, restart SteamVR.";
   m.canRecord = m.why.empty();
   if (!m.canRecord && recStep_ != 0) { recStep_ = 0; editing_ = macro::Recorded{}; }
   m.step = recStep_;
@@ -3204,7 +3204,7 @@ RecordedModel Page::recordedModel(const std::string& hover, const std::string& d
       if (mine)
         for (const GameAction& a : comboActions(activeBinding(), *mine))
           if (a.row == row) { job = a.label; break; }
-      m.note = (job.empty() ? name + " stops doing its usual job" : name + " stops being " + job) + " in " + gameName_ + " while this is saved.";
+      m.note = (job.empty() ? name + " stops doing its default action" : name + " stops being " + job) + " in " + gameName_ + " while this is saved.";
       m.noteWarn = true;
       if (editing_.onTouch) {
         m.note = "Resting on " + name + " plays this. Pressing it still does what it did.";
@@ -3212,7 +3212,7 @@ RecordedModel Page::recordedModel(const std::string& hover, const std::string& d
       }
     }
     if (macro::played(editing_).size() > fhlive::kMaxSteps) {
-      m.note = "That's too long to play in full. Only the first " + std::to_string(fhlive::kMaxSteps / 2) + " presses fit, so the rest won't play.";
+      m.note = "Too long to play in full. Only the first " + std::to_string(fhlive::kMaxSteps / 2) + " presses fit, so the rest will not play.";
       m.noteWarn = true;
     }
   }
@@ -3221,11 +3221,11 @@ RecordedModel Page::recordedModel(const std::string& hover, const std::string& d
 
 void Page::recordedClickGreyed(const std::string& id) {
   if (id == "macro_record") {
-    if (!hookOk_) say("Restart SteamVR once to turn this on.");
-    else if (gameKey_.empty()) say("Start a game first. A macro belongs to one game.");
-    else say("Turn your controllers on first.");
+    if (!hookOk_) say("Restart SteamVR to turn this on.");
+    else if (gameKey_.empty()) say("Start a game first. Macros are stored per game.");
+    else say("Switch the controllers on first.");
   } else if (id == "macro_save") say("Choose which button plays it first.");
-  else say("That isn't available right now.");
+  else say("Not available right now.");
 }
 
 void Page::recordedClick(const std::string& id) {
@@ -3241,7 +3241,7 @@ void Page::recordedClick(const std::string& id) {
   };
   if (id == "macro_record") {
     auto it = recorded.find(choiceKey());
-    if (it != recorded.end() && it->second.size() >= 5) { say("Five per game for now, because that's what fits. Remove one first."); return; }
+    if (it != recorded.end() && it->second.size() >= 5) { say("Limit: five macros per game. Remove one first."); return; }
     editing_ = macro::Recorded{};
     editingAt_ = -1;
     recGuided_ = macroInterview;
@@ -3304,7 +3304,7 @@ void Page::recordedClick(const std::string& id) {
     it->second.erase(it->second.begin() + std::ptrdiff_t(at));
     if (it->second.empty()) recorded.erase(it);
     savePrefs();
-    say("Removed " + name + ". That button's back to its usual job.", 1);
+    say("Removed " + name + ". That button is back to its default action.", 1);
     return;
   }
   if (id.rfind("macro_tile_", 0) == 0) {
@@ -3319,7 +3319,7 @@ void Page::recordedClick(const std::string& id) {
     if (id == "macro_remove_step") {
       macro::removeTile(editing_.steps, recSelected_);
       recSelected_ = -1;
-      if (editing_.steps.empty()) { recStep_ = 0; editing_ = macro::Recorded{}; say("That was the last step, so there's nothing left to save."); }
+      if (editing_.steps.empty()) { recStep_ = 0; editing_ = macro::Recorded{}; say("That was the last step, so nothing is left to save."); }
       return;
     }
     recSelected_ = macro::moveTile(editing_.steps, recSelected_, id == "macro_left" ? -1 : 1);
@@ -3384,14 +3384,14 @@ void Page::recordedDashboard(bool up) {
     // What the sign says while the dashboard opens again, in case SteamVR doesn't open it from here.
     if (recShutStep_ == 4) {
       const std::string on = playsOn(editing_);
-      recReopenTitle_ = picker_.done() && !on.empty() ? "Got it" : "Nothing was pressed";
-      recReopenSub_ = picker_.done() && !on.empty() ? on + " plays it. Save it in UTMTFTM on the dashboard." : "So no button's been chosen.";
+      recReopenTitle_ = picker_.done() && !on.empty() ? "Got it" : "No input detected";
+      recReopenSub_ = picker_.done() && !on.empty() ? on + " plays it. Save it in UTMTFTM on the dashboard." : "No button was chosen.";
     } else if (recShutStep_ == 2 && !recorder_.empty()) {
       recReopenTitle_ = "Got it";
-      recReopenSub_ = "Your steps are in UTMTFTM on the dashboard.";
+      recReopenSub_ = "The steps are in UTMTFTM on the dashboard.";
     } else {
-      recReopenTitle_ = "Nothing was pressed";
-      recReopenSub_ = "So nothing's been recorded.";
+      recReopenTitle_ = "No input detected";
+      recReopenSub_ = "Nothing was recorded.";
     }
   }
   if (shutPhase) recShutStep_ = recStep_;
@@ -3412,14 +3412,14 @@ bool Page::recordedSign(PanelModel& p) const {
   if (recStep_ == 1) {
     p.header = "RECORDING A MACRO";
     p.chip = std::to_string(std::max(1, recCountdown_));
-    p.text = "Let go of everything";
-    p.status = "Then do your sequence. The game won't get your buttons while it records.";
+    p.text = "Release everything";
+    p.status = "Then perform the sequence. The game does not receive inputs while recording.";
     p.keys = {{"STEAM", "Stop"}};
     return true;
   }
   if (recStep_ == 2) {
     p.header = "RECORDING";
-    p.text = "Do your sequence now";
+    p.text = "Perform the sequence now";
     std::string heard;
     int presses = 0;
     for (const macro::Step& s : recorder_.soFar())
@@ -3428,13 +3428,13 @@ bool Page::recordedSign(PanelModel& p) const {
         if (presses <= 6) heard += (heard.empty() ? "" : ", ") + controlName(s.hand, s.path);
       }
     if (presses > 6) heard += " and " + std::to_string(presses - 6) + " more";
-    p.status = presses ? "Heard " + heard + ". It stops 2 seconds after your last press." : "Nothing yet. It stops 2 seconds after your last press.";
+    p.status = presses ? "Heard " + heard + ". It stops 2 seconds after the last press." : "Nothing yet. It stops 2 seconds after the last press.";
     p.keys = {{"STEAM", "Stop"}};
     return true;
   }
   if (recStep_ == 4) {
     p.header = "CHOOSE THE BUTTON";
-    p.text = macroTouches ? "Press or touch what should play this" : "Press what should play this";
+    p.text = macroTouches ? "Press or touch the button that should play it" : "Press the button that should play it";
     p.status = picker_.done() ? "Got " + controlName(picker_.hand(), picker_.path()) + ". Now let go of it." : "Any button, on either controller.";
     p.keys = {{"STEAM", "Cancel"}};
     return true;
@@ -3520,7 +3520,7 @@ void Page::recordedTick(uint32_t clockMs, uint32_t driverMs) {
         recStep_ = 5;
         recAsk_ = editing_.steps.empty() ? 0 : 1;
       } else recStep_ = editing_.hand >= 0 ? 3 : 0;
-      say("Nothing was pressed, so nothing's been recorded.", 2);
+      say("No input detected, so nothing was recorded.", 2);
       return;
     }
     if (recorder_.empty() || !someDone) return;
@@ -3530,7 +3530,7 @@ void Page::recordedTick(uint32_t clockMs, uint32_t driverMs) {
   // Choosing the button. Fifteen seconds, or a second and a half more to let go of what was chosen.
   if (picker_.done() ? elapsed >= 16500 : elapsed >= 15000) {
     backFromListening();
-    if (!picker_.done()) say("Nothing was pressed, so no button's been chosen.");
+    if (!picker_.done()) say("No input detected, so no button was chosen.");
   }
 }
 
@@ -3705,10 +3705,10 @@ bool Page::swapByDriver(const std::string& a, const std::string& b) const {
   return x && y && x->click == y->click && x->touch == y->touch && x->value == y->value && x->force == y->force && is2D(*x) == is2D(*y);
 }
 
-bool Page::liveNow() { return afterChange().find("Live in the game now") != std::string::npos; }
+bool Page::liveNow() { return afterChange().find("Live in game") != std::string::npos; }
 
 std::string Page::liveWords() {
-  return liveNow() || gbByDriver_ ? "Works in " + gameName_ + " now. No restart." : "Works from the next time " + gameName_ + " starts.";
+  return liveNow() || gbByDriver_ ? "Applies in " + gameName_ + " now. No restart." : "Applies from the next time " + gameName_ + " starts.";
 }
 
 bool Page::guideFlashing(DashPage tab) const {
@@ -3735,15 +3735,15 @@ GuideModel Page::guideModel(DashPage tab, const std::string& hover, const std::s
 void Page::guideBindModel(GuideModel& m) {
   const Profile* mine = lib_.profile(yours_.type);
   if (gameKey_.empty() || !mine) {
-    m.title = gameKey_.empty() ? "Start a game first" : "Turn your controllers on first";
-    m.sub = "Each game puts its own jobs on your buttons, so this works on the one that's running.";
+    m.title = gameKey_.empty() ? "Start a game first" : "Switch the controllers on first";
+    m.sub = "Bindings are per game, so this applies to the running game.";
     guideRows(m, [](GuideRow& g, const BindRow&) { g.job.clear(); g.look = GuideLook::Faded; });
     m.foot = "Advanced has a layout for every game at once.";
     return;
   }
   const std::string name = gbButton_.empty() ? "" : handedName(*mine, gbButton_, false);
   if (gbStep_ == 1) {
-    m.title = "Which button do you want to change?";
+    m.title = "Select the button to change";
     m.sub = "Point at it and tap it.";
     m.step = "Step 1 of 3";
     guideRows(m, [](GuideRow& g, const BindRow&) { g.look = GuideLook::Pulse; });
@@ -3751,39 +3751,39 @@ void Page::guideBindModel(GuideModel& m) {
     for (const auto& [k, w] : wiringChanges) changed = changed || (!w.empty() && k.size() > gameKey_.size() && k.compare(k.size() - gameKey_.size() - 1, std::string::npos, "|" + gameKey_) == 0);
     auto sw = swaps.find(choiceKey());
     changed = changed || (sw != swaps.end() && !sw->second.empty());
-    if (changed) m.buttons.push_back({"guide_bind_reset", "Put it all back"});
+    if (changed) m.buttons.push_back({"guide_bind_reset", "Reset to the game's bindings"});
     m.foot = "Your " + yours_.name + ", as " + gameName_ + " has it now.";
     return;
   }
   if (gbStep_ == 2) {
     const std::string job = jobOn(gbButton_);
-    m.title = job.empty() ? "What should your " + name + " do?" : "Your " + name + " does " + job + ". What should it do?";
-    m.sub = "Tap the job you want. The two buttons swap, so nothing's lost.";
+    m.title = job.empty() ? "Pick the action for your " + name : "Your " + name + " does " + job + ". Pick the new action.";
+    m.sub = "Pick the action. The two buttons swap, so no action ends up unbound.";
     m.step = "Step 2 of 3";
     guideRows(m, [&](GuideRow& g, const BindRow& r) {
       if (g.id == "g:" + gbButton_) g.look = GuideLook::Armed;
       else if (r.unused) { g.look = GuideLook::Tag; g.job = "Not used"; }
       else g.look = GuideLook::TagPulse;
     });
-    m.buttons.push_back({"guide_bind_more", "Other jobs"});
+    m.buttons.push_back({"guide_bind_more", "Other actions"});
     m.buttons.push_back({"guide_bind_back", "Back"});
     return;
   }
   if (gbStep_ == 4) {
     m.pictures = false;
-    m.title = "What should your " + name + " do?";
+    m.title = "Pick the action for your " + name;
     m.step = "Step 2 of 3";
     std::vector<GuideChoice> all = {{"guide_bind_none", "Nothing", "Your " + name + " does nothing"}};
     const std::vector<GameAction> jobs = guideJobs();
     for (size_t i : offButtons(jobs)) all.push_back({"guide_bind_job_" + std::to_string(i), jobs[i].label, ""});
-    m.sub = all.size() > 1 ? "These aren't on any button now." : gameName_ + " doesn't list anything else, but the button can do nothing.";
+    m.sub = all.size() > 1 ? "Unbound actions" : gameName_ + " doesn't list anything else, but the button can do nothing.";
     const size_t per = 15;  // five rows, clear of the buttons along the bottom
     m.pages = int((all.size() + per - 1) / per);
     gbListPage_ = std::min(gbListPage_, m.pages - 1);
     m.pageNo = gbListPage_;
     for (size_t i = size_t(gbListPage_) * per; i < all.size() && i < size_t(gbListPage_ + 1) * per; ++i) m.choices.push_back(all[i]);
     m.buttons.push_back({"guide_bind_back", "Back"});
-    if (all.size() > 1) m.foot = "A job that isn't on a button works from the next time " + gameName_ + " starts.";
+    if (all.size() > 1) m.foot = "An unbound action applies from the next time " + gameName_ + " starts.";
     return;
   }
   // 3: done
@@ -3813,7 +3813,7 @@ void Page::guideBindClick(const std::string& id) {
     c.explicitly = true;
     const bool ok = applyNow(from);
     savePrefs();
-    if (!ok) say("Couldn't write " + gameName_ + "'s binding file. It's in the log.", 2);
+    if (!ok) say("Could not write " + gameName_ + "'s binding file. See the log.", 2);
     return ok;
   };
   if (id.rfind("g:", 0) == 0) {
@@ -3845,7 +3845,7 @@ void Page::guideBindClick(const std::string& id) {
     }
     gbByDriver_ = false;
     const std::string from = guideBase();
-    if (from.empty()) { say("UTMTFTM hasn't seen " + gameName_ + "'s controls yet. Play it once, then come back.", 2); return; }
+    if (from.empty()) { say("UTMTFTM has no action list for " + gameName_ + " yet. It reads one the first time the game runs.", 2); return; }
     guideRemember();
     const Wiring w = wiring(from, yours_.type);
     auto at = [&](const std::string& k) { auto it = w.find(k); return it == w.end() ? std::string() : it->second; };
@@ -3937,9 +3937,9 @@ void Page::guideComboModel(GuideModel& m) {
   const Profile* mine = lib_.profile(yours_.type);
   if (gameKey_.empty() || !mine || comboBase().empty()) {
     m.pictures = false;
-    m.title = gameKey_.empty() ? "Start a game first" : !mine ? "Turn your controllers on first" : "Play " + gameName_ + " once first";
-    m.sub = gameKey_.empty() ? "Combos and macros belong to one game, so this works on the one that's running."
-                             : "UTMTFTM learns a game's controls the first time it runs.";
+    m.title = gameKey_.empty() ? "Start a game first" : !mine ? "Switch the controllers on first" : "Play " + gameName_ + " once first";
+    m.sub = gameKey_.empty() ? "Combos and macros are per game, so this applies to the running game."
+                             : "UTMTFTM reads a game's action list the first time it runs.";
     return;
   }
   // A macro that was recording: its take is in, or it stopped with nothing.
@@ -3958,30 +3958,30 @@ void Page::guideComboModel(GuideModel& m) {
   switch (gcStep_) {
     case 0: {
       m.pictures = false;
-      m.title = "What do you want to make?";
-      m.cards = {{"guide_combo_combo", "A combo", "Hold buttons together to do one job."}, {"guide_combo_macro", "A macro", "One button plays a run of presses for you."}};
+      m.title = "Combo or macro?";
+      m.cards = {{"guide_combo_combo", "A combo", "Hold buttons together to trigger one action."}, {"guide_combo_macro", "A macro", "One button plays a recorded sequence of inputs."}};
       auto r = recorded.find(choiceKey());
       const size_t have = combosHere().size() + (r == recorded.end() ? 0 : r->second.size());
       if (have) m.buttons.push_back({"guide_combo_saved", "Yours (" + std::to_string(have) + ")"});
       return;
     }
     case 1: {
-      m.title = "What should the combo do?";
-      m.sub = "Tap a job on your controller.";
+      m.title = "Choose the action";
+      m.sub = "Tap an action on the controller.";
       m.step = "Step 1 of 3";
       guideRows(m, [](GuideRow& g, const BindRow& r) {
         if (r.unused) { g.look = GuideLook::Faded; g.job = "Not used"; }
         else g.look = GuideLook::TagPulse;
       });
       const std::vector<GameAction> jobs = guideJobs();
-      if (!offButtons(jobs).empty()) m.buttons.push_back({"guide_combo_more", "Other jobs"});
+      if (!offButtons(jobs).empty()) m.buttons.push_back({"guide_combo_more", "Other actions"});
       m.buttons.push_back({"guide_combo_back", "Back"});
       return;
     }
     case 4: {
       m.pictures = false;
-      m.title = "What should the combo do?";
-      m.sub = "These aren't on any button now.";
+      m.title = "Choose the action";
+      m.sub = "Unbound actions";
       m.step = "Step 1 of 3";
       std::vector<GuideChoice> all;
       const std::vector<GameAction> jobs = guideJobs();
@@ -3992,13 +3992,13 @@ void Page::guideComboModel(GuideModel& m) {
       m.pageNo = gcListPage_;
       for (size_t i = size_t(gcListPage_) * per; i < all.size() && i < size_t(gcListPage_ + 1) * per; ++i) m.choices.push_back(all[i]);
       m.buttons.push_back({"guide_combo_back", "Back"});
-      m.foot = "A combo for a job that isn't on a button works from the next time " + gameName_ + " starts.";
+      m.foot = "A combo for an unbound action applies from the next time " + gameName_ + " starts.";
       return;
     }
     case 2:
     case 3: {
       const bool done = gcStep_ == 3;
-      m.title = done ? gcDoneTitle_ : "Tap the buttons you'll hold for " + gcJobName_;
+      m.title = done ? gcDoneTitle_ : "Tap the buttons to hold for " + gcJobName_;
       m.sub = done ? "" : "Tap one again to make it a light touch instead of a press.";
       m.step = done ? "Step 3 of 3" : "Step 2 of 3";
       guideRows(m, [&](GuideRow& g, const BindRow&) {
@@ -4042,7 +4042,7 @@ void Page::guideComboModel(GuideModel& m) {
       return;
     }
     case 11: {
-      m.title = "Which button plays your macro?";
+      m.title = "Choose the button that plays the macro";
       m.sub = "Point at it and tap it.";
       m.step = "Step 1 of 3";
       guideRows(m, [](GuideRow& g, const BindRow&) { g.look = GuideLook::Pulse; });
@@ -4052,10 +4052,10 @@ void Page::guideComboModel(GuideModel& m) {
     case 12:
     case 13: {
       const bool going = gcStep_ == 13;
-      m.title = going ? "Recording" : "Now show it the moves";
-      m.sub = going ? "Do the moves with the dashboard shut. A sign in front of you says when." : "Tap Start. The dashboard shuts, a sign counts you in, then do the moves. It stops by itself.";
+      m.title = going ? "Recording" : "Record the sequence";
+      m.sub = going ? "Perform the sequence with the dashboard shut. A sign in front of you says when." : "Tap Start. The dashboard shuts, a sign counts down, then perform the sequence. It stops by itself.";
       m.step = "Step 2 of 3";
-      if (!hookOk_) { m.sub = "SteamVR needs a restart before UTMTFTM can hear your buttons."; m.subWarn = true; }
+      if (!hookOk_) { m.sub = "Restart SteamVR so UTMTFTM can read button input."; m.subWarn = true; }
       guideRows(m, [&](GuideRow& g, const BindRow&) {
         if (g.id == "g:" + gmButton_) { g.look = GuideLook::Armed; g.job = "Plays it"; }
         else g.look = GuideLook::Faded;
@@ -4068,7 +4068,7 @@ void Page::guideComboModel(GuideModel& m) {
       return;
     }
     case 14: {
-      m.title = "Here's your macro. Keep it?";
+      m.title = "Save this macro?";
       const std::string job = jobOn(gmButton_);
       if (!job.empty()) {
         m.sub = who + " plays it, and stops being " + job + ".";
@@ -4110,7 +4110,7 @@ void Page::guideComboModel(GuideModel& m) {
       });
       m.buttons.push_back({"guide_combo_undo", "Undo"});
       m.buttons.push_back({"guide_combo_again", "Make another", true});
-      m.foot = "Works in " + gameName_ + " as soon as you close the dashboard.";
+      m.foot = "Applies in " + gameName_ + " once the dashboard is closed.";
       m.footLive = true;
       return;
     }
@@ -4122,7 +4122,7 @@ void Page::guideComboClick(const std::string& id) {
   const Profile* mine = lib_.profile(yours_.type);
   if (gameKey_.empty() || !mine) return;
   if (id == "guide_combo_combo") {
-    if (combosHere().size() >= 6) { say("Six combos per game for now, because that's what fits. Remove one under Yours first.", 2); return; }
+    if (combosHere().size() >= 6) { say("Limit: six combos per game. Remove one under Yours first.", 2); return; }
     picked_.clear();
     comboStick_.clear();
     gcStep_ = 1;
@@ -4130,7 +4130,7 @@ void Page::guideComboClick(const std::string& id) {
   }
   if (id == "guide_combo_macro") {
     auto it = recorded.find(choiceKey());
-    if (it != recorded.end() && it->second.size() >= 5) { say("Five macros per game for now, because that's what fits. Remove one under Yours first.", 2); return; }
+    if (it != recorded.end() && it->second.size() >= 5) { say("Limit: five macros per game. Remove one under Yours first.", 2); return; }
     gmButton_.clear();
     gcStep_ = 11;
     return;
@@ -4188,7 +4188,7 @@ void Page::guideComboClick(const std::string& id) {
           gcStep_ = 2;
           return;
         }
-      say("That one doesn't do anything in " + gameName_ + ".");
+      say("That input has no action in " + gameName_ + ".");
       return;
     }
     if (gcStep_ == 2) {
@@ -4226,7 +4226,7 @@ void Page::guideComboClick(const std::string& id) {
     list.push_back(c);
     const bool ok = reapply();
     savePrefs();
-    if (!ok) { say("Couldn't write " + gameName_ + "'s binding file. It's in the log.", 2); return; }
+    if (!ok) { say("Could not write " + gameName_ + "'s binding file. See the log.", 2); return; }
     gcDoneTitle_ = "Done. " + comboText(c.inputs, *mine, stickAxes) + ": " + gcJobName_;
     gcStep_ = 3;
     return;

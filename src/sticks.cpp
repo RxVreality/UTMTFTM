@@ -212,7 +212,7 @@ void Drift::tick(fhlive::DriftChannel* dc, const std::string serial[2], const bo
       republish_ = true;
       if (step_ >= 1 && step_ <= 3) {
         step_ = 0;
-        say("A controller changed, so the check stopped. Nothing changed.", 2);
+        say("A controller changed, so the check stopped. No settings were changed.", 2);
       }
     }
     hd.found = ready_ ? dc->found[h].load(std::memory_order_relaxed) : 0;
@@ -392,7 +392,7 @@ void Drift::finish() {
     s.verdict = hd.found_.verdict;
     s.lines = hd.found_.lines;
     if (missed) {
-      s.lines.push_back("Its touch sensor missed your");
+      s.lines.push_back("The touch sensor missed the");
       s.lines.push_back("thumb, so touch isn't used.");
     }
     s.when = date;
@@ -407,9 +407,9 @@ void Drift::finish() {
   republish_ = true;
   step_ = 4;
   if (!checked) say("No sticks to check.", 2);
-  else if (!drifting) say("Checked. Nothing to fix.", 1);
-  else if (on_) say("Checked and fixed. It's saved for these controllers.", 1);
-  else say("Checked. Fix drift is off, so the game still gets the drift: switch it on to fix it.", 2);
+  else if (!drifting) say("Checked. No correction needed.", 1);
+  else if (on_) say("Checked and corrected. Saved for these controllers.", 1);
+  else say("Checked. Fix drift is off, so the game still receives the drift. Switch it on to correct it.", 2);
 }
 
 // Everything the sticks said during the check, in a small file in the data folder (0.6.4, so a real worn stick gives real
@@ -458,8 +458,8 @@ void Drift::writeSamples(const std::string& stamp) {
 
 bool Drift::click(const std::string& id, double now) {
   if (id == "drift_check" || id == "drift_again") {
-    if (!ready_) { say("The add-on SteamVR has loaded is older. Restart SteamVR once and it's ready.", 2); return true; }
-    if (!present(0) && !present(1)) { say("No sticks found. Switch your controllers on, then check again.", 2); return true; }
+    if (!ready_) { say("The loaded driver is an older version. Restart SteamVR to load the new one.", 2); return true; }
+    if (!present(0) && !present(1)) { say("No sticks found. Switch the controllers on, then check again.", 2); return true; }
     for (Hand& hd : hands_) {
       hd.step.clear();
       hd.restSamples.clear();
@@ -500,7 +500,7 @@ bool Drift::click(const std::string& id, double now) {
     on_ = id == "drift_on";
     save();
     republish_ = true;
-    say(on_ ? "Fixing drift. The game sees the middle when you let go." : "Drift fix off. The game gets your sticks exactly as they are.", on_ ? 1 : 0);
+    say(on_ ? "Drift fix on. The rest position reads as center." : "Drift fix off. Stick input is passed through unchanged.", on_ ? 1 : 0);
     return true;
   }
   return false;
@@ -541,7 +541,7 @@ fh::DriftModel Drift::model() const {
         for (const drift::Dot& d : sv.flickAt) s.flickAt.push_back({d.x, d.y});
       }
       if (hd.touchBad) {
-        s.lines.push_back("Its touch sensor missed your");
+        s.lines.push_back("The touch sensor missed the");
         s.lines.push_back("thumb, so touch isn't used now.");
       }
     }

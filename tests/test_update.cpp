@@ -140,7 +140,7 @@ int main(int, char** argv) {
     u.install();
     for (int i = 0; i < 400 && (u.busy() || u.status().error.empty()); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
     s = u.status();
-    check(s.error.find("Couldn't open your web browser") != std::string::npos && s.error.find("github.com/RxVreality/UTMTFTM") != std::string::npos,
+    check(s.error.find("Could not open the web browser") != std::string::npos && s.error.find("github.com/RxVreality/UTMTFTM") != std::string::npos,
           "no web browser says so, and where to get it: " + s.error);
   }
   {
@@ -222,7 +222,7 @@ int main(int, char** argv) {
     u.install();
     Status s = waitFor(u, State::Available);
     s = waitFor(u, State::Downloading, State::Installing);
-    check(s.state == State::Available && started.empty() && s.error.find("didn't match") != std::string::npos, "a download that doesn't match isn't started: " + s.error);
+    check(s.state == State::Available && started.empty() && s.error.find("did not match") != std::string::npos, "a download that doesn't match isn't started: " + s.error);
   }
   {
     // Up to date, and a release that says this version may not work.

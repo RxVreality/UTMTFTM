@@ -234,7 +234,7 @@ std::string Store::apply(const std::string& app, std::string* err) {
   AppProfile& p = apps[app];
   HandPair eff = effective(app);
   if (controllerType.empty()) {  // binding files are per controller type
-    if (err) *err = "Turn your controllers on first.";
+    if (err) *err = "Switch the controllers on first.";
     return "";
   }
 

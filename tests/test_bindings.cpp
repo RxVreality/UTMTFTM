@@ -309,6 +309,14 @@ static void testFixture(const std::string& work, const std::string& out) {
   check(page.status.find("next time") != std::string::npos, "and says when it takes effect");
   shot(m, out + "/fixture_layout.png");
   withUpdate(m, shot, out + "/update_fixture_layout.png");
+  // The words have to clear the hover highlight. A tab, a controller chip, a cell on each side, a segment.
+  for (const char* id : {"page_bindings", "page_combos", "ref_Quest 3", "y:left/input/dpad_up", "y:right/input/a", "bind_layout"}) {
+    BindModel hv = m;
+    hv.hover = id;
+    std::string name = id;
+    for (char& ch : name) if (!std::isalnum(static_cast<unsigned char>(ch))) ch = '_';
+    shot(hv, out + "/hover_" + name + ".png");
+  }
 
   // Rewiring: tap yours, tap theirs. It's saved and written straight away.
   page.click("y:right/input/x");
@@ -419,7 +427,7 @@ static void testFixture(const std::string& work, const std::string& out) {
   check(actionOf(m.yours, "y:right/input/bumper") == "Fire the gun", "and for the developer's choice on your bumper");
   check(actionOf(m.yours, "y:left/input/thumbstick") == "Move", "the stick says what it does");
   check(rowOf(m.yours, "y:right/input/a") && rowOf(m.yours, "y:right/input/a")->unused, "a button it doesn't use says so");
-  check(m.yours.note == "As the developer set it", "it's the developer's own, so no translating");
+  check(m.yours.note == "As set by the developer", "it's the developer's own, so no translating");
   {
     // Reload is on the Quest's A and your Y here, where the wiring would say the Quest's B.
     BindModel p = page.model("y:right/input/y", "");
@@ -467,7 +475,7 @@ static void testFixture(const std::string& work, const std::string& out) {
   page.setGame("steam.app.777", "", "Named Game");
   page.setReference("Steam Frame");
   m = page.model("", "");
-  check(!m.layoutOk && m.layoutName == "Rewired", "against itself, there's nothing to switch on yet");
+  check(!m.layoutOk && m.layoutName == "Remapped", "against itself, there's nothing to switch on yet");
   page.click("y:right/input/a");
   page.click("t:right/input/y");
   m = page.model("", "");
@@ -523,7 +531,7 @@ static void testFixture(const std::string& work, const std::string& out) {
   check(page.comboModel("", "").note.find("Reload") != std::string::npos, "pressing something that's already in use says what else it'll do");
   page.comboClick("c:right/input/y");
   page.comboClick("c:right/input/grip");
-  check(page.comboModel("", "").note.find("holding the controller") != std::string::npos, "touching the grip says that's probably not what you want");
+  check(page.comboModel("", "").note.find("Holding the controller") != std::string::npos, "touching the grip says that's probably not what you want");
   page.comboClick("c:right/input/grip");
   page.comboClick("c:right/input/grip");
   check(page.comboModel("", "").picked == "Touch A + Touch B", "and clearing them leaves the other two");
@@ -637,7 +645,7 @@ static void testFixture(const std::string& work, const std::string& out) {
   check(cm.saved.size() == 6, "six combos fit");
   shotCombo(cm, out + "/fixture_combos_six.png");
   page.comboClick("combo_new");
-  check(page.comboModel("", "").step == 0 && page.status.find("Six") != std::string::npos, "and a seventh says why not");
+  check(page.comboModel("", "").step == 0 && page.status.find("six combos") != std::string::npos, "and a seventh says why not");
   for (int i = 0; i < 6; ++i) page.comboClick("combo_del_0");
   check(!fake.values.count(namedKey), "and they all come off again");
 
@@ -755,7 +763,7 @@ static void testFixture(const std::string& work, const std::string& out) {
   // Nothing to add to, or nothing running: it says so rather than offering something that can't work.
   page.setGame("steam.app.12346", "", "No Bindings");
   cm = page.comboModel("", "");
-  check(!cm.canMake && cm.why.find("Play it once") != std::string::npos, "a game it's never seen says to play it once");
+  check(!cm.canMake && cm.why.find("action list") != std::string::npos, "a game it's never seen says to play it once");
   shotCombo(cm, out + "/fixture_combos_unseen.png");
   page.comboClickGreyed("combo_new");
   check(page.status.find("No Bindings") != std::string::npos, "and the greyed button says why");
@@ -796,7 +804,7 @@ static void testFixture(const std::string& work, const std::string& out) {
   shot(m, out + "/fixture_unknown.png");
   page.setYours("", "", "");
   m = page.model("", "");
-  check(m.yours.note.find("Turn your controllers on") != std::string::npos, "no controllers yet says to turn them on");
+  check(m.yours.note.find("Switch the controllers on") != std::string::npos, "no controllers yet says to turn them on");
   shot(m, out + "/fixture_off.png");
 }
 
@@ -851,7 +859,7 @@ static void testRecorded(const std::string& work, const std::string& out) {
   shotRecorded(m, out + "/recorded_needs_restart.png");
   page.setHookState(true, false);
   m = page.recordedModel("", "");
-  check(!m.canRecord && m.why.find("hasn't heard") != std::string::npos, "and a controller it can't hear says that: " + m.why);
+  check(!m.canRecord && m.why.find("No input received") != std::string::npos, "and a controller it can't hear says that: " + m.why);
   page.setHookState(true, true);
   m = page.recordedModel("", "");
   check(m.canRecord && m.step == 0 && m.saved.empty(), "otherwise it's ready, with nothing saved");
@@ -1018,7 +1026,7 @@ static void testRecorded(const std::string& work, const std::string& out) {
 
   // Remove.
   page.recordedClick("macro_del_0");
-  check(page.recordedModel("", "").saved.empty() && page.status.find("usual job") != std::string::npos, "Remove gives the button back");
+  check(page.recordedModel("", "").saved.empty() && page.status.find("default action") != std::string::npos, "Remove gives the button back");
   page.fillInputTable(t);
   check(t.macros == 0, "and the driver stops doing it");
 
@@ -1251,7 +1259,7 @@ static void testRecorded(const std::string& work, const std::string& out) {
   page.recordedTick(183000, 180000);
   page.recordedTick(203001, 180000);
   m = page.recordedModel("", "");
-  check(m.step == 5 && m.ask == 0 && page.status.find("Nothing was pressed") != std::string::npos, "and pressing nothing goes back to the first question");
+  check(m.step == 5 && m.ask == 0 && page.status.find("No input detected") != std::string::npos, "and pressing nothing goes back to the first question");
   page.status.clear();
   page.recordedClick("macro_cancel");
   page.recordedClick("macro_interview_off");
@@ -1304,7 +1312,7 @@ static void testRecorded(const std::string& work, const std::string& out) {
   page.setHookState(true, true);
   page.click("y:right/input/a");
   page.click("t:right/input/b");
-  check(page.status.find("Live in the game now") != std::string::npos, "rewiring A to do what's already on a button is live: " + page.status);
+  check(page.status.find("Live in game") != std::string::npos, "rewiring A to do what's already on a button is live: " + page.status);
   page.fillInputTable(t);
   check(t.routes == 1 && t.route[0].fromHand == 1 && std::string(t.route[0].from) == "/input/a" && t.route[0].toHand == 1, "and it goes to the driver as a swap");
   const std::string carrier = t.routes ? t.route[0].to : "";
@@ -1336,7 +1344,7 @@ static void testRecorded(const std::string& work, const std::string& out) {
   check(!cm.choices.empty(), "the combo has actions to pick from");
   if (!cm.choices.empty()) {
     page.comboClick(cm.choices[0].id);
-    check(page.status.find("Live in the game now") != std::string::npos, "a combo for something on a button is live: " + page.status);
+    check(page.status.find("Live in game") != std::string::npos, "a combo for something on a button is live: " + page.status);
     page.fillInputTable(t);
     check(t.chords == 1 && t.chord[0].count == 2 && t.chord[0].in[0].onTouch == 1, "and goes to the driver as touches pressing that button");
     page.gameStarted();
@@ -1380,7 +1388,7 @@ static void testRecordShut(const std::string& work, const std::string& out) {
   page.recordedDashboard(false);
   check(!page.recordedModel("", "").waitShut && page.recordedListening(), "shut, it holds your buttons back straight away");
   page.recordedTick(10000, 10000);
-  check(page.recordedSign(sign) && sign.chip == "3" && sign.text == "Let go of everything", "and the sign counts down: " + sign.chip + " " + sign.text);
+  check(page.recordedSign(sign) && sign.chip == "3" && sign.text == "Release everything", "and the sign counts down: " + sign.chip + " " + sign.text);
   { Canvas cv(820, 300); drawPanel(cv, sign); cv.savePNG(out + "/recorded_shut_sign_countdown.png"); }
   page.recordedReport(rawOf(10500, 1, "/input/a/click", 1));  // pressed during the countdown: not a step
   page.recordedReport(rawOf(10700, 1, "/input/a/click", 0));
@@ -1388,7 +1396,7 @@ static void testRecordShut(const std::string& work, const std::string& out) {
   page.recordedTick(13000, 13000);
   m = page.recordedModel("", "");
   check(m.step == 2 && page.recordedListening(), "then it records");
-  check(page.recordedSign(sign) && sign.text == "Do your sequence now" && sign.status.rfind("Nothing yet", 0) == 0, "with the sign saying so: " + sign.status);
+  check(page.recordedSign(sign) && sign.text == "Perform the sequence now" && sign.status.rfind("Nothing yet", 0) == 0, "with the sign saying so: " + sign.status);
   page.recordedReport(rawOf(13050, 1, "/input/grip/touch", 1));  // the hand holding the controller, already there
   page.recordedReport(rawOf(13500, 1, "/input/a/touch", 1));
   page.recordedReport(rawOf(13550, 1, "/input/a/click", 1));
@@ -1476,7 +1484,7 @@ static void testRecordShut(const std::string& work, const std::string& out) {
   page.recordedDashboard(false);
   page.recordedTick(63500, 63500);
   page.recordedDashboard(false);
-  check(page.recordedReopen(&title, &sub) && title == "Nothing was pressed", "twenty seconds of nothing ends it: " + title);
+  check(page.recordedReopen(&title, &sub) && title == "No input detected", "twenty seconds of nothing ends it: " + title);
   page.recordedDashboard(true);
 
   // Everywhere else it's as before: the dashboard shutting while it listens stops it.
@@ -1643,7 +1651,7 @@ static void testGuides(const std::string& work) {
   check(guideText(m.theirs, "t:right/input/a") == "Jump", "a game with no bindings on disk still gets its guide");
   check(m.theirs.note == "What Never Played does by default, from the developer's guide", "with the same note");
   check(guideText(m.yours, "y:left/input/dpad_down").empty(), "the Frame can't be proven the same, so it stays blank");
-  check(m.yours.note == "No bindings found yet. Play it once", "and it says why");
+  check(m.yours.note == "No bindings found yet. Run the game once", "and it says why");
 
   // A button the game's own binding doesn't have can't do what a guide says.
   page.setGame("steam.app.53", "steam.app.53", "Half Bound");
@@ -2473,7 +2481,7 @@ static void testLive(const std::string& work) {
   page.click("y:right/input/y");
   page.click("t:right/input/joystick");
   page.click("bind_way_north");
-  check(page.status.find("Live in the game now") != std::string::npos, "Y pushing the stick up is live now: " + page.status);
+  check(page.status.find("Live in game") != std::string::npos, "Y pushing the stick up is live now: " + page.status);
   fhlive::InputTable t;
   page.fillInputTable(t);
   bool yUpLink = false;
@@ -2483,7 +2491,7 @@ static void testLive(const std::string& work) {
   page.click("y:right/input/thumbstick");
   page.click("bind_part_east");
   page.click("t:right/input/b");
-  check(page.status.find("Live in the game now") != std::string::npos, "a push of the stick pressing B is live: " + page.status);
+  check(page.status.find("Live in game") != std::string::npos, "a push of the stick pressing B is live: " + page.status);
   page.fillInputTable(t);
   bool eastLink = false;
   for (uint32_t i = 0; i < t.links; ++i) eastLink = eastLink || (std::string(t.link[i].from) == "/input/thumbstick" && t.link[i].fromPart == fhlive::LinkEast && t.link[i].toPart == fhlive::LinkClick);
@@ -2508,8 +2516,8 @@ static void testLive(const std::string& work) {
   page.gameStarted();
   page.click("bind_scope_game");
   page.click("bind_layout");
-  check(page.status.find("Live in the game now") != std::string::npos || page.status.find("next time") != std::string::npos, "a layout says which it is: " + page.status);
-  printf("live: the Named Game's Quest layout %s\n", page.status.find("Live in the game now") != std::string::npos ? "goes live" : "waits for the next launch");
+  check(page.status.find("Live in game") != std::string::npos || page.status.find("next time") != std::string::npos, "a layout says which it is: " + page.status);
+  printf("live: the Named Game's Quest layout %s\n", page.status.find("Live in game") != std::string::npos ? "goes live" : "waits for the next launch");
   page.click("bind_dev");
   page.gameStarted();
 
@@ -2525,7 +2533,7 @@ static void testLive(const std::string& work) {
   ComboModel cm = page.comboModel("", "");
   for (const ComboChoice& ch : cm.choices)
     if (!ch.where.empty()) { page.comboClick(ch.id); break; }
-  check(page.status.find("Live in the game now") != std::string::npos, "a combo with a stick push is live: " + page.status);
+  check(page.status.find("Live in game") != std::string::npos, "a combo with a stick push is live: " + page.status);
   page.fillInputTable(t);
   bool south = false;
   for (uint32_t i = 0; i < t.chords; ++i)
@@ -2588,7 +2596,7 @@ static void testGuide(const std::string& work, const std::string& out) {
 
   // Step 1: which button. Every button flashes, and that's all there is besides Advanced.
   m = page.guideModel(DashPage::Bindings, "", "", 0.5);
-  check(m.title == "Which button do you want to change?" && m.step == "Step 1 of 3", "step 1 asks which button");
+  check(m.title == "Select the button to change" && m.step == "Step 1 of 3", "step 1 asks which button");
   check(m.pic[0] && m.pic[1] && m.pic[0]->size() == 250, "on the big pictures of your controllers");
   const GuideRow* y = guideRow(m, "g:right/input/y");
   check(y && y->look == GuideLook::Pulse && y->job == "Reload", "every button flashes, with what it does: " + (y ? y->job : ""));
@@ -2600,7 +2608,7 @@ static void testGuide(const std::string& work, const std::string& out) {
   // Step 2: what it should do. Its job's in the question, and the other buttons' jobs are what you tap.
   page.guideClick(DashPage::Bindings, "g:right/input/y");
   m = page.guideModel(DashPage::Bindings, "", "", 0.5);
-  check(m.title == "Your Y does Reload. What should it do?", "step 2 says what it does now: " + m.title);
+  check(m.title == "Your Y does Reload. Pick the new action.", "step 2 says what it does now: " + m.title);
   const GuideRow* bump = guideRow(m, "g:right/input/bumper");
   check(guideRow(m, "g:right/input/y")->look == GuideLook::Armed && bump && bump->look == GuideLook::TagPulse && bump->job == "Fire the gun", "the button's lit and the others' jobs flash");
   check(hasGuideButton(m, "guide_bind_back") && hasGuideButton(m, "guide_bind_more"), "with Back and Other jobs");
@@ -2695,16 +2703,16 @@ static void testGuide(const std::string& work, const std::string& out) {
 
   // ---- Combos: first what to make.
   m = page.guideModel(DashPage::Combos, "", "", 0);
-  check(!m.pictures && m.cards.size() == 2 && m.title == "What do you want to make?", "the Combos tab asks combo or macro");
+  check(!m.pictures && m.cards.size() == 2 && m.title == "Combo or macro?", "the Combos tab asks combo or macro");
   shotGuide(m, out + "/guide_combo_0.png");
   withUpdate(m, shotGuide, out + "/update_guide_combo_0.png");
   page.guideClick(DashPage::Combos, "guide_combo_combo");
   m = page.guideModel(DashPage::Combos, "", "", 0.5);
-  check(m.title == "What should the combo do?" && guideRow(m, "g:right/input/bumper")->look == GuideLook::TagPulse, "then what it should do, on the controller");
+  check(m.title == "Choose the action" && guideRow(m, "g:right/input/bumper")->look == GuideLook::TagPulse, "then what it should do, on the controller");
   shotGuide(m, out + "/guide_combo_1.png");
   page.guideClick(DashPage::Combos, "g:right/input/bumper");
   m = page.guideModel(DashPage::Combos, "", "", 0.5);
-  check(m.title == "Tap the buttons you'll hold for Fire the gun", "then which buttons: " + m.title);
+  check(m.title == "Tap the buttons to hold for Fire the gun", "then which buttons: " + m.title);
   check(m.bar.empty() && guideRow(m, "g:right/input/a")->look == GuideLook::Pulse, "nothing picked yet, so they all flash");
   shotGuide(m, out + "/guide_combo_2_empty.png");
   page.guideClick(DashPage::Combos, "g:left/input/grip");
@@ -2728,11 +2736,11 @@ static void testGuide(const std::string& work, const std::string& out) {
   // ---- A macro: the button first, then the moves, then keep it.
   page.guideClick(DashPage::Combos, "guide_combo_macro");
   m = page.guideModel(DashPage::Combos, "", "", 0.5);
-  check(m.title == "Which button plays your macro?" && guideRow(m, "g:right/input/bumper")->look == GuideLook::Pulse, "a macro asks for its button first");
+  check(m.title == "Choose the button that plays the macro" && guideRow(m, "g:right/input/bumper")->look == GuideLook::Pulse, "a macro asks for its button first");
   shotGuide(m, out + "/guide_macro_1.png");
   page.guideClick(DashPage::Combos, "g:right/input/bumper");
   m = page.guideModel(DashPage::Combos, "", "", 0);
-  check(m.title == "Now show it the moves" && guideRow(m, "g:right/input/bumper")->look == GuideLook::Armed, "then the moves, with its button lit");
+  check(m.title == "Record the sequence" && guideRow(m, "g:right/input/bumper")->look == GuideLook::Armed, "then the moves, with its button lit");
   shotGuide(m, out + "/guide_macro_2.png");
   page.guideClick(DashPage::Combos, "guide_macro_start");
   check(page.guideMacroHere(), "a walkthrough macro brings the dashboard back to the walkthrough");
@@ -2749,7 +2757,7 @@ static void testGuide(const std::string& work, const std::string& out) {
   page.recordedReport(rawOf(6100, 1, "/input/trigger/click", 0));
   page.recordedTick(9000, 9000);
   m = page.guideModel(DashPage::Combos, "", "", 0.3);
-  check(m.title == "Here's your macro. Keep it?" && m.tiles.size() == 4, "then it shows the take: " + m.title + ", " + std::to_string(m.tiles.size()) + " steps");
+  check(m.title == "Save this macro?" && m.tiles.size() == 4, "then it shows the take: " + m.title + ", " + std::to_string(m.tiles.size()) + " steps");
   check(m.subWarn && m.sub.find("stops being") != std::string::npos, "with a warning in red about what the button stops doing: " + m.sub);
   const GuideRow* a = guideRow(m, "g:right/input/a");
   check(a && a->badge == "2 3", "A's steps are numbered on the controller: " + (a ? a->badge : ""));
@@ -2791,6 +2799,7 @@ static void writeDocsPictures(const std::string& out, const std::string& docs) {
 
 int main(int argc, char** argv) {
   const std::string out = argc > 1 ? argv[1] : ".";
+  fitCheckOn(true, false);
   const std::string docs = argc > 2 ? argv[2] : "";
   if (!docs.empty()) g_betaTag = false;
   std::error_code ec;
@@ -2811,6 +2820,8 @@ int main(int argc, char** argv) {
   testGuide(tmp.generic_u8string(), out);
   if (!docs.empty()) writeDocsPictures(out, docs);
   fs::remove_all(tmp, ec);
+  if (fitViolations()) { printf("FAIL: words that don't fit their borders (see the FIT lines above)\n"); ++fails; }
+  printf("fit: %d pictures checked, %d words too close to a border, too small or squeezed\n", fitPictures(), fitViolations());
   printf("test_bindings: %d checks, %d failures\n", checks, fails);
   return fails ? 1 : 0;
 }

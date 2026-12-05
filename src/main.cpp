@@ -693,7 +693,7 @@ struct App {
     } catch (const std::exception& e) {
       logf("bindings page: %s", e.what());
       page = DashPage::Hands;
-      setStatus("The bindings page couldn't read one of SteamVR's files. It's in the log.", Warn);
+      setStatus("The bindings page could not read one of SteamVR's files. See the log.", Warn);
       dashForce = true;
       return false;
     }
@@ -1162,7 +1162,7 @@ struct App {
     m.frame = true;
 #endif
     if (lieStuck) {
-      m.status = "Your headset's movements don't come through UTMTFTM's add-on here, so the game can't turn. Switch it off.";
+      m.status = "Headset movement does not reach the UTMTFTM driver here, so the game cannot turn. Switch it off.";
       m.statusWarn = true;
     }
     if (Clock::now() < statusUntil) { m.status = status; m.statusWarn = statusWarn; m.statusGood = statusGood; }
@@ -1191,11 +1191,11 @@ struct App {
       m.weightNote = sceneName + " gives your hands weight of its own, and Decaf adds to it." +
                      (store.decafLightStart(sceneKey) ? " It starts at " + std::to_string(m.strength) + "% here." : "");
     else if (weight == "weighted")
-      m.weightNote = "Players say " + sceneName + " may give your hands weight of its own. If Decaf feels late here, try less strength.";
+      m.weightNote = "Players say " + sceneName + " may add weight to the hands itself. If Decaf feels late here, try a lower strength.";
     else if (weight == "smooths" && !m.weightMaybe)
       m.weightNote = sceneName + " can smooth or steady your aim itself. Both at once can feel late: try one, then the other.";
     else if (weight == "smooths")
-      m.weightNote = "Players say " + sceneName + " may smooth or steady your aim itself. If Decaf feels late here, try it off.";
+      m.weightNote = "Players say " + sceneName + " may smooth the aim itself. If Decaf feels late here, try it off.";
     for (int h = 0; h < 2; ++h) {
       float raw = 0, out = 0;
       if (!sceneKey.empty() && Store::decafShake(h, raw, out)) m.hands[h] = {true, raw, out};
@@ -1223,7 +1223,7 @@ struct App {
     store.publishDecaf();
     const std::string where = saveForGame && !sceneKey.empty() ? "for " + sceneName : "for every game";
     if (!Store::decafReady()) setStatus(std::string("Saved ") + name + " " + where + ". SteamVR needs restarting once before it works.", Warn, 10);
-    else if (level == 0) setStatus("Decaffeinate off " + where + ". Your hands are exactly as tracked.", Good);
+    else if (level == 0) setStatus("Decaffeinate off " + where + ". Hands are exactly as tracked.", Good);
     else if (sceneKey.empty()) setStatus(std::string(name) + " " + where + ". It starts working once a game is running.", Good);
     else setStatus(std::string(name) + " " + where + ". Your aim steadies straight away.", Good);
   }
@@ -1375,11 +1375,11 @@ struct App {
   void explainGreyed(const std::string& id) {
     if (id == "reset_left" || id == "reset_right")
       setStatus(std::string(id == "reset_left" ? "Left" : "Right") + " hand has no offset, so there's nothing to reset.");
-    else if (id == "scope_game") setStatus("Start a game to save offsets just for it.");
+    else if (id == "scope_game") setStatus("Start a game to save offsets for that game only.");
     else if (id == "lie_face") setStatus("Switch it on first.");
-    else if (id == "lie_cm_m") setStatus("That's as low as it goes.");
-    else if (id == "lie_cm_p") setStatus("That's as high as it goes.");
-    else setStatus("That isn't available right now.");
+    else if (id == "lie_cm_m") setStatus("At the lower limit.");
+    else if (id == "lie_cm_p") setStatus("At the upper limit.");
+    else setStatus("Not available right now.");
   }
 
   void onClick(double x, double y) {
@@ -1529,7 +1529,7 @@ struct App {
     HandPair p = appliedNow();
     (h == 0 ? p.left : p.right) = Offset{};
     commitOffsets(saveForGame ? sceneKey : "", p, true);
-    if (!statusWarn) setStatus(std::string(h == 0 ? "Left" : "Right") + " hand reset" + (sceneLive() ? ". Live in the game now." : "."), Good);
+    if (!statusWarn) setStatus(std::string(h == 0 ? "Left" : "Right") + " hand reset" + (sceneLive() ? ". Live in game." : "."), Good);
   }
 
   // Save offsets for this game (app non-empty) or for all games, then apply them.
@@ -1542,11 +1542,11 @@ struct App {
         p.live = true;
         store.restoreBinding(app);
         store.publishLive();
-        setStatus("Saved for " + p.name + ". Live in the game now.", Good);
+        setStatus("Saved for " + p.name + ". Live in game.", Good);
       } else {
         std::string err, r = store.apply(app, &err);
         if (err.empty()) setStatus("Saved for " + p.name + ". Applies next time it launches.", Good);
-        else setStatus("Couldn't save: " + err, Warn);
+        else setStatus("Could not save: " + err, Warn);
       }
     } else {
       store.global = hp;
@@ -1637,12 +1637,12 @@ struct App {
     if (anyPlace) {
       commitOffsets(placingFor, work, true);
       std::string where = placingFor.empty() ? "all games" : sceneName;
-      std::string sub = live ? "Your hands are live in the game now." : !sceneKey.empty() ? "Applies next time the game launches."
-                        : driverOn ? "Every game uses it right away." : "Games use it from their next launch.";
+      std::string sub = live ? "Offsets are live in the game." : !sceneKey.empty() ? "Applies next time the game launches."
+                        : driverOn ? "Every game uses it immediately." : "Games use it from their next launch.";
       showMessage("Saved for " + where, sub, true);
     } else {
-      setStatus("Ghost matched to your in-game hands.", Good);
-      showMessage("Ghost matched", "It now starts exactly on your in-game hands.", true);
+      setStatus("Preview hand aligned to the in-game hands.", Good);
+      showMessage("Preview hand aligned", "It now starts exactly on the in-game hands.", true);
     }
   }
 
@@ -1821,18 +1821,18 @@ struct App {
     p.match = step().match;
     if (steps.size() > 1) p.progress = std::to_string(si + 1) + " / " + std::to_string(steps.size());
     if (p.match) {
-      p.header = std::string("MATCH GHOST  \xC2\xB7  ") + SIDE[f] + " HAND";
+      p.header = std::string("ALIGN PREVIEW  \xC2\xB7  ") + SIDE[f] + " HAND";
       if (held) {
-        p.text = std::string("Line it up exactly with your in-game ") + side[f] + " hand, then let go";
+        p.text = std::string("Line it up exactly with the in-game ") + side[f] + " hand, then release";
         p.status = std::string("Keep your ") + side[f] + " hand still and relaxed";
         p.keys = {{cancelKey(), "Cancel"}};
       } else if (movedOnce) {
-        p.chip = "TRIGGER"; p.text = "Save the match";
-        p.status = "Grab again to fine-tune";
+        p.chip = "TRIGGER"; p.text = "Save the alignment";
+        p.status = "Grab again to adjust";
         p.keys = {{"GRIP", "Fine-tune"}, {resetKey(), "Reset ghost"}, {cancelKey(), "Cancel"}};
       } else {
-        p.chip = "GRIP"; p.text = std::string("Grab the ghost with your ") + side[o] + " hand";
-        p.status = std::string("Then line it up exactly with your in-game ") + side[f] + " hand";
+        p.chip = "GRIP"; p.text = std::string("Grab the preview hand with your ") + side[o] + " hand";
+        p.status = std::string("Then line it up exactly with the in-game ") + side[f] + " hand";
         p.keys = {{resetKey(), "Reset ghost"}, {cancelKey(), "Cancel"}};
         pauseNote(p);
       }
@@ -1842,8 +1842,8 @@ struct App {
     p.warn = over;
     std::string readout = cur().zero() ? "No offset yet" : friendlyOffset(cur());
     if (held) {
-      p.text = live ? std::string("Move it where it should be, then let go")
-                    : std::string("Move it where your ") + side[f] + " hand should be, then let go";
+      p.text = live ? std::string("Move it where it should be, then release")
+                    : std::string("Move it where the ") + side[f] + " hand should be, then release";
       p.status = over ? "Past the " + std::to_string((int)std::lround(store.max_pos * 100)) + " cm limit. It'll pull back when you let go" : readout;
       p.keys = {{cancelKey(), "Cancel"}};
     } else if (movedOnce) {
@@ -1853,7 +1853,7 @@ struct App {
     } else {
       p.chip = "GRIP";
       p.text = live ? std::string("Grab your ") + side[f] + " hand with your " + side[o] + " hand"
-                    : std::string("Grab the ghost with your ") + side[o] + " hand";
+                    : std::string("Grab the preview hand with your ") + side[o] + " hand";
       p.status = live ? "It can move anywhere inside the bubble" : readout;
       if (live && !cur().zero()) p.status = readout;
       p.keys = {{resetKey(), "No offset"}, {cancelKey(), "Cancel"}};

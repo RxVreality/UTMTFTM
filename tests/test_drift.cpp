@@ -736,7 +736,7 @@ void oldFile() {
 "learn_per_s":0.5,"lines":["Jumps at 4 spots:","right, up, down-left and down.","Reaches the edge all round."],"middle":[0.0,0.0],
 "reach":[0.9706,1.0426,0.9702,0.97,0.9822,1.0097,0.9817,0.984],"reach_seen":[1.0006,1.0748,1.0002,1.0,1.0126,1.0409,1.0121,1.0144],
 "rest":[0.0,0.0],"touch":true,"verdict":"Drifts"},"2QTEST0000TEST_Controller_Right":{"checked":"2026-11-20","dead":0.04,"drifts":false,
-"gate":0.15,"learn_max":0.1,"learn_per_s":0.5,"lines":["Comes back to the middle","every time. Left as it is."],"middle":[0.0,0.0],
+"gate":0.15,"learn_max":0.1,"learn_per_s":0.5,"lines":["Returns to center","every time. Left as it is."],"middle":[0.0,0.0],
 "reach":[0.97,1.0486,0.984,0.9828,0.9778,1.037,0.9871,1.009],"reach_seen":[1.0,1.081,1.0144,1.0132,1.008,1.0691,1.0177,1.0403],"rest":[0.0,0.0],
 "touch":true,"verdict":"No drift"}},"on":true})";
   }
@@ -992,7 +992,7 @@ void realSticks(const std::string& folder) {
       m.step = live ? 0 : 4;
       m.fixOn = true;
       m.explainJumps = draft == 1;
-      if (!live) { m.status = "Checked and fixed. It's saved for these controllers."; m.statusGood = true; }
+      if (!live) { m.status = "Checked and corrected. Saved for these controllers."; m.statusGood = true; }
       for (int h = 0; h < 2; ++h) {
         const drift::Findings& F = first[h];
         fh::DriftStick& s = m.sticks[h];
@@ -1032,6 +1032,7 @@ void realSticks(const std::string& folder) {
 
 int main(int argc, char** argv) {
   const std::string folder = argc > 1 ? argv[1] : "";
+  fh::fitCheckOn(true, false);
 
   std::printf("A worn stick: rests 14%% up and to the left, lands up to 5%% short of there, gets 84%% of the way left\n");
   WornStick worn;
@@ -1232,7 +1233,7 @@ int main(int argc, char** argv) {
     WornStick right = fine();
     const drift::Findings b = checkStick(right, true, nullptr, How{downRightShort, 1});
     check(!b.drifts && !b.p.on && b.verdict == "No drift", "nor one rolled 74% out down and to the right: " + b.verdict);
-    check(a.lines.size() == 2 && a.lines[0] == "Comes back to the middle", "and the page says it comes back to the middle, nothing about reach");
+    check(a.lines.size() == 2 && a.lines[0] == "Returns to center", "and the page says it comes back to the middle, nothing about reach");
     // Step 3 pushes left, all the way: that's how far it really gets that way, whatever the roll did.
     check(a.reachSeen[4] > 0.95f, f2("step 3's push left got all the way, and that's what's kept for next time: %.2f", a.reachSeen[4]));
     // Step 3 never pushes down and to the right, so the roll is all there is that way.
@@ -1397,5 +1398,7 @@ int main(int argc, char** argv) {
   oldFile();
   realSticks(folder);
   std::printf("%s (%d failures)\n", g_fail ? "FAILED" : "PASSED", g_fail);
+  if (fh::fitViolations()) { printf("FAIL: words that don't fit their borders (see the FIT lines above)\n"); ++g_fail; }
+  printf("fit: %d pictures checked, %d words too close to a border, too small or squeezed\n", fh::fitPictures(), fh::fitViolations());
   return g_fail ? 1 : 0;
 }
