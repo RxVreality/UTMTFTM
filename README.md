@@ -166,7 +166,7 @@ Still a work in progress: on a Frame on its own with no game running, opening ro
 
 A simpler alternative to Steam's binding screen. With a game running, the **Bindings** tab opens on your own controllers with every button flashing and asks which one to change. Point at it and tap, then tap the job you want it to have from another button. The two swap, and it works in the game straight away.
 
-![Picking a new job for A in No Man's Sky on a Steam Frame](docs/guided-bindings.png)
+![Picking a new action for A in No Man's Sky on a Steam Frame](docs/guided-bindings.png)
 
 **Other actions** lists what the game has that isn't on any button, and **Nothing** switches a button off. Those two are written into the game's binding, so they apply the next time the game starts, and the page says so. **Undo** takes back the last change, and **Reset to the game's bindings** on the first screen takes back everything for that game.
 

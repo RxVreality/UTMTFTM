@@ -2831,7 +2831,7 @@ int main(int argc, char** argv) {
   const std::string out = argc > 1 ? argv[1] : ".";
   fitCheckOn(true, false);
   const std::string docs = argc > 2 ? argv[2] : "";
-  if (!docs.empty()) g_betaTag = false;
+  if (!docs.empty()) { g_betaTag = false; setAccent(Accent::Yellow); }  // Frame controllers: drawn the way the Frame version looks
   std::error_code ec;
   const fs::path tmp = fs::temp_directory_path(ec) / "utmtftm-test-bindings";
   fs::remove_all(tmp, ec);
