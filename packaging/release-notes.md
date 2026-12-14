@@ -1,18 +1,18 @@
-Cleaner text in the app, a Settings page with optional UI sound on Windows, and a closer match to SteamVR's own button translation for the Frame. Nothing changes in how hands, bindings or Decaf work in a game.
+Reworded app text that fits its buttons, a Settings page with optional UI sound on Windows, and a fix to the bindings page's starting layout for the Frame. Worth updating if labels ran into button edges for you, or you'd like a click when you tap.
 
 **How it works**
 
 - **Text that fits:** words in the dashboard no longer run into the edge of a button or sit under its hover highlight. While the tests draw every page (several hundred pictures), they record each piece of text and each button and check the gap: at least 7 px to the border, text no smaller than 12 px, nothing squeezed to fit. A build fails if any spot breaks that. The first run flagged over 8,000 spots, and tabs, controller labels and some buttons got wider or taller to clear them.
-- **Wording:** the text in the app now reads like the README. It names the real thing (input, action, binding, driver, preview hand) and says why when something can't be done. "Rewired" is now "Remapped", "jobs" are "actions", the ghost is the "preview hand".
+- **Wording:** the text in the app now reads like the README. "Rewired" is now "Remapped", "jobs" are "actions", the ghost is the "preview hand", and when something can't be done the page says why.
 - **Settings and UI sound:** the gear beside Close opens Settings. On Windows it has a volume slider for a short tick when you tap something in the dashboard. It's off by default. At Off nothing is built or loaded. When it's on, nothing runs between taps, and a tap costs about 8 ms of processor time, counting Windows' own audio service. The tick is a few lines of maths, not a sound file, and plays through Windows' default audio device. The Frame has no UI sound yet, and its Settings page says so.
-- **Button translation:** the bindings page starts from the layout SteamVR itself makes when a game has nothing for the Frame. Two of SteamVR's rules were read wrong: a grip-click rule that SteamVR applies as a move (the old part stops) was treated as a copy, and a game's `application_menu` got renamed to View where SteamVR leaves it as written. Found by comparing with the translation SteamVR wrote on my Frame for Another Fisherman's Tale. Against every translation SteamVR has written on my Frame, it now matches 67 of 67 (0.6.6 got 66).
+- **Button translation:** the bindings page starts from the layout SteamVR itself makes when a game has nothing for the Frame. Two of SteamVR's rules were read wrong: a grip-click rule that SteamVR applies as a move (the old part stops) was treated as a copy, and a game's `application_menu` got renamed to View where SteamVR leaves it as written. Found by comparing with the translation SteamVR wrote on my Frame for Another Fisherman's Tale. It now matches SteamVR's in every game I've checked (67 of 67 on my Frame, 0.6.6 got 66), but I haven't played a game on the fixed layout yet.
 
-**Tested on:** the Frame streaming to my Windows 11 PC over Steam Link, with the test build of this version: the pages, the new Settings page and the volume slider at a few levels, and the sound in the headset. On the Frame on its own, the test build was built on the headset, passed every test there and is installed. The translation fix was checked offline against SteamVR's own files from my Frame, not in a game.
+**Tested on:** the Frame streaming to my Windows 11 PC over Steam Link, with the test build of this version: I went through the reworded pages in the headset, used the volume slider at a few levels and heard the tick in the headset. On the Frame on its own, the test build was built on the headset, passed every test there and is installed. The translation fix was checked offline against SteamVR's own files from my Frame, not in a game.
 
 **Caveats, up front**
 
 - UI sound is Windows only for now, and I've only heard it through Steam Link. Not tried with Virtual Desktop, Quest Link or ALVR, so I don't know yet whether the tick comes out of the headset or the PC's speakers there.
-- The new text is a lot of small changes (about 460 lines of it). If a word or label reads wrong somewhere, please tell me.
+- Almost every label changed. If one reads wrong somewhere, please tell me.
 - The Windows version is still a beta. More can go wrong on a PC (streaming apps, lots of headsets), and I've used it less.
 - Lying down is still Alpha and hasn't changed apart from the picture's frame.
 
