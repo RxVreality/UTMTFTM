@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <string>
+#include <vector>
 
 #include "glove.h"
 #include "objload.h"
@@ -21,36 +23,54 @@ static Offset off(float f, float u, float r, float p, float y, float rl) {
 }
 
 // The screens below show a real controller when SteamVR's files are here, or the generic one when they aren't.
-static void useFrameController() {
+// Returns how many hands got the real one.
+static int useFrameController() {
+  int loaded = 0;
   for (int left = 0; left < 2; ++left) {
     std::string side = left ? "left" : "right", dir = platform::steamvrDir() + "/drivers/frame_controller/resources/rendermodels/frame_controller_" + side;
     Mesh raw;
     if (!loadObj(dir + "/frame_controller_" + side + ".obj", raw)) continue;
     setControllerModel(left != 0, raw, mul(translate(left ? -0.003117f : 0.003117f, -0.004277f, 0.099501f), rotX(2.8091f)));  // its openxr_grip
+    ++loaded;
   }
+  return loaded;
+}
+
+// The README's picture of the Hands page (docs\dashboard.png), drawn the way the Frame's version looks: yellow, no BETA tag.
+// 13 December, 0.6.7: the README got this picture from GitHub's build machine, which has no SteamVR, so the hands were
+// wrapped round the grey test ball below instead of a controller. Now it's only drawn here, with the real Frame controller,
+// and a copy goes into build\docs-made, which the push script checks every docs\ picture against.
+static void writeDocsDashboard(const std::string& docs, const DashModel& m, int realHands) {
+  if (realHands != 2) {
+    ++fails;
+    printf("FAIL: the README's Hands picture needs SteamVR's Frame controller files (%s); not written\n", platform::steamvrDir().c_str());
+    return;
+  }
+  const Accent was = accent();
+  const bool betaWas = g_betaTag;
+  setAccent(Accent::Yellow);
+  g_betaTag = false;
+  Canvas cv(1200, 760);
+  DashModel dm = m;
+  std::vector<Button> b;
+  drawDashboard(cv, dm, b);
+  setAccent(was);
+  g_betaTag = betaWas;
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const fs::path pic = fs::u8path(docs) / "dashboard.png", made = fs::u8path(docs).parent_path() / "build" / "docs-made";
+  cv.savePNG(pic.u8string());
+  fs::create_directories(made, ec);
+  fs::copy_file(pic, made / "dashboard.png", fs::copy_options::overwrite_existing, ec);
+  CHECK(!ec && fs::exists(pic));
 }
 
 int main(int argc, char** argv) {
   std::string out = argc > 1 ? argv[1] : ".";
   fitCheckOn(true, false);
 
-  // the preview shows whichever controller SteamVR reports, and each hand's own
-  {
-    Canvas generic(256, 256), left(256, 256), right(256, 256), rightAgain(256, 256);
-    drawHandPreview(generic, 0, 0, 256, true, Offset{}, Offset{}, 1, 0.824, 0);
-    std::vector<uint8_t> before = generic.toRGBA();
-    Mesh ball = buildSphere(0.07f);
-    setControllerModel(true, ball, ident());
-    drawHandPreview(left, 0, 0, 256, true, Offset{}, Offset{}, 1, 0.824, 0);
-    CHECK(left.toRGBA() != before);
-    drawHandPreview(right, 0, 0, 256, false, Offset{}, Offset{}, 1, 0.824, 0);
-    std::vector<uint8_t> rightBefore = right.toRGBA();
-    Mesh farBall = ball;
-    setControllerModel(false, farBall, translate(0, 0, 0.05f));  // the grip sits somewhere else on this one
-    drawHandPreview(rightAgain, 0, 0, 256, false, Offset{}, Offset{}, 1, 0.824, 0);
-    CHECK(rightAgain.toRGBA() != rightBefore);
-  }
-  useFrameController();
+  const std::string docs = argc > 2 ? argv[2] : "";  // test_ui <pictures> docs   also redraws the README's Hands picture
+  const int realHands = useFrameController();
 
   // text logic
   CHECK(friendlyOffset(Offset{}) == "No offset");
@@ -71,6 +91,7 @@ int main(int argc, char** argv) {
     std::vector<Button> b;
     drawDashboard(cv, m, b);
     cv.savePNG(out + "/dash_live.png");
+    if (!docs.empty()) writeDocsDashboard(docs, m, realHands);
     bool hasClose = false, hasPlace = false, resetRightEnabled = false;
     for (auto& x : b) { hasClose |= x.id == "close"; hasPlace |= x.id == "place_left"; resetRightEnabled |= x.id == "reset_right" && x.enabled; }
     CHECK(hasClose); CHECK(hasPlace); CHECK(!resetRightEnabled);  // nothing to reset on the right
@@ -1058,6 +1079,23 @@ int main(int argc, char** argv) {
     drawDashboard(cv, m, b);
     cv.savePNG(out + "/settings_gear_hover.png");
     CHECK(std::any_of(b.begin(), b.end(), [](const Button& x) { return x.id == "settings_open"; }));
+  }
+  // The preview shows whichever controller SteamVR reports, and each hand's own. Last, so the test ball never stands in
+  // for a controller in the pictures above.
+  {
+    Canvas before(256, 256), left(256, 256), right(256, 256), rightAgain(256, 256);
+    drawHandPreview(before, 0, 0, 256, true, Offset{}, Offset{}, 1, 0.824, 0);
+    std::vector<uint8_t> leftBefore = before.toRGBA();
+    Mesh ball = buildSphere(0.07f);
+    setControllerModel(true, ball, ident());
+    drawHandPreview(left, 0, 0, 256, true, Offset{}, Offset{}, 1, 0.824, 0);
+    CHECK(left.toRGBA() != leftBefore);
+    drawHandPreview(right, 0, 0, 256, false, Offset{}, Offset{}, 1, 0.824, 0);
+    std::vector<uint8_t> rightBefore = right.toRGBA();
+    Mesh farBall = ball;
+    setControllerModel(false, farBall, translate(0, 0, 0.05f));  // the grip sits somewhere else on this one
+    drawHandPreview(rightAgain, 0, 0, 256, false, Offset{}, Offset{}, 1, 0.824, 0);
+    CHECK(rightAgain.toRGBA() != rightBefore);
   }
   if (fitViolations()) { printf("FAIL: words that don't fit their borders (see the FIT lines above)\n"); ++fails; }
   printf("fit: %d pictures checked, %d words too close to a border, too small or squeezed\n", fitPictures(), fitViolations());

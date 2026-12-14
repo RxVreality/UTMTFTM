@@ -2813,6 +2813,16 @@ static void testGuide(const std::string& work, const std::string& out) {
 // 14 November: the README still had the Frame's D-pad left and right the wrong way round, long after 0.6.1 fixed it.
 // They show the Frame's controllers, and the Frame's version isn't a beta, so they're drawn without the Windows BETA tag.
 // test_bindings <pictures> docs   writes them into docs\ (then look at them, and commit them with the code they show).
+// A copy of each README picture this wrote goes into build\docs-made: the push script refuses a docs\ picture that has no
+// identical copy there, so a picture from anywhere else can't reach the public page.
+static void noteDocsPicture(const fs::path& pic) {
+  std::error_code ec;
+  const fs::path made = pic.parent_path().parent_path() / "build" / "docs-made";
+  fs::create_directories(made, ec);
+  fs::copy_file(pic, made / pic.filename(), fs::copy_options::overwrite_existing, ec);
+  check(!ec, "a copy of " + pic.filename().u8string() + " is kept in build\\docs-made: " + ec.message());
+}
+
 static void writeDocsPictures(const std::string& out, const std::string& docs) {
   const struct { const char* from; const char* to; } pics[] = {
       {"game_nms_guide_2.png", "guided-bindings.png"},       // Picking a new job for A in No Man's Sky on a Steam Frame
@@ -2821,9 +2831,17 @@ static void writeDocsPictures(const std::string& out, const std::string& docs) {
       {"game_nms.png", "bindings-names.png"},                // Steam Frame controllers under Quest 3 in No Man's Sky, every button named
   };
   std::error_code ec;
+  // 13 December, 0.6.7: a README picture copied from GitHub's build machine showed a grey test ball for a controller,
+  // because SteamVR isn't on that machine. README pictures are only drawn here, with the real Frame controller.
+  const std::string model = platform::steamvrDir() + "/drivers/frame_controller/resources/rendermodels/frame_controller_left/frame_controller_left.obj";
+  if (!fs::exists(fs::u8path(model), ec)) {
+    check(false, "README pictures need SteamVR's Frame controller (" + model + "); none written");
+    return;
+  }
   for (const auto& p : pics) {
     fs::copy_file(fs::u8path(out) / p.from, fs::u8path(docs) / p.to, fs::copy_options::overwrite_existing, ec);
     check(!ec, std::string("the README picture ") + p.to + " is written: " + ec.message());
+    if (!ec) noteDocsPicture(fs::u8path(docs) / p.to);
   }
 }
 
