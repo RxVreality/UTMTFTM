@@ -73,6 +73,9 @@ struct Store {
   // sets this game to it as well, or the game's lighter start would put the slider straight back.
   void setDecafPct(const std::string& app, const std::string& name, int pct, bool forGame);
 
+  // The dashboard's tap sound (uisound.h): 0 is Off, the default, up to 100 percent. Set on the Settings page.
+  int uiVolume = 0;
+
   // Games that weight your hands themselves ("weighted") or can smooth or steady aim themselves ("smooths"), by game key,
   // from input/hand_weights.json (14 November). Decaf's smoothing adds to theirs, so weighted games start at no more
   // than 50% of the step until a strength is set for them, and the Decaf page says so.

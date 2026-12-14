@@ -7,6 +7,7 @@
 // moves in another 2.5 px. A label that gets close to the border meets the highlight there, and the drawing code shrinks
 // a label that is too long to fit, which is how a button ends up with small text.
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -21,6 +22,7 @@ constexpr double kMarginFilled = 9;    // the same on a filled shape, where the 
 constexpr double kMinSize = 12;    // px: the smallest text allowed inside a tappable shape
 constexpr double kMarginTint = 2;     // px: inside a hover that is only a tint, so the words never touch its edge
 constexpr double kMaxShrink = 5;   // px: how far a label may be shrunk from the size it was meant to have
+constexpr double kClear = 8;       // px: words that aren't on a button keep at least this far from one
 constexpr double kLean = 0.20;     // the shapes' lean, the same number as kLean in ui.cpp
 
 struct Text { cairo_t* c; double x0, y0, x1, y1, size, nominal; std::string s; };
@@ -79,6 +81,25 @@ inline int check(cairo_t* c, const std::string& picture) {
       else if (bottom < s.need[3]) say(s, t, "bottom", bottom, s.need[3]);
       else if (t.size < kMinSize) say(s, t, "small");
       else if (t.nominal - t.size > kMaxShrink) say(s, t, "shrunk");
+    }
+  }
+  // Words that aren't on anything tappable (titles, labels, the game's name) keep their distance from what is.
+  for (const Text& t : st.texts) {
+    if (t.c != c) continue;
+    const double cx = (t.x0 + t.x1) / 2, cy = (t.y0 + t.y1) / 2;
+    bool onOne = false;
+    for (const Shape& s : st.shapes)
+      if (s.c == c && cx >= s.x && cx <= s.x + s.w && cy >= s.y && cy <= s.y + s.h) onOne = true;
+    if (onOne) continue;
+    for (const Shape& s : st.shapes) {
+      if (s.c != c) continue;
+      if (!(t.x1 <= s.x + 1.5 || t.x0 >= s.x + s.w - 1.5 || t.y1 <= s.y + 1.5 || t.y0 >= s.y + s.h - 1.5)) continue;  // crossing: said above
+      const double dx = std::max({s.x - t.x1, t.x0 - (s.x + s.w), 0.0}), dy = std::max({s.y - t.y1, t.y0 - (s.y + s.h), 0.0});
+      const double gap = dx > 0 && dy > 0 ? std::sqrt(dx * dx + dy * dy) : std::max(dx, dy);
+      if (gap < kClear) {
+        ++bad;
+        printf("FIT %s: \"%s\" is only %.1f px from %s (needs %.0f)\n", picture.c_str(), t.s.c_str(), gap, s.id.c_str(), kClear);
+      }
     }
   }
   ++st.pictures;

@@ -1019,6 +1019,46 @@ int main(int argc, char** argv) {
     }
   }
   printf("%s (%d failures)\n", fails ? "FAILED" : "PASSED", fails);
+  // Settings: the UI volume, off by default, on a slider behind a gear beside Close.
+  {
+    for (int vol : {0, 50}) {
+      for (int hov = 0; hov <= 1; ++hov) {
+        if (vol == 0 && hov) continue;
+        Canvas cv(1200, 760);
+        SettingsModel m;
+        m.game = "The Light Brigade: Definitive Edition";
+        m.live = LiveState::Live;
+        m.uiVolume = vol;
+        if (vol) { m.status = "UI sound at 50%."; m.statusGood = true; }
+        if (hov) m.hover = "ui_volume";
+        std::vector<Button> b;
+        drawSettings(cv, m, b);
+        cv.savePNG(out + (vol == 0 ? "/settings_off.png" : hov ? "/settings_50_hover.png" : "/settings_50.png"));
+        CHECK(std::any_of(b.begin(), b.end(), [](const Button& x) { return x.id == "settings_open"; }));
+#ifdef _WIN32
+        CHECK(std::any_of(b.begin(), b.end(), [](const Button& x) { return x.id == "ui_volume"; }));
+#else
+        CHECK(std::none_of(b.begin(), b.end(), [](const Button& x) { return x.id == "ui_volume"; }));  // no sound on the Frame yet
+#endif
+        for (auto& x : b) CHECK(x.x >= 0 && x.y >= 0 && x.x + x.w <= cv.w && x.y + x.h <= cv.h);
+        const auto bar = std::find_if(b.begin(), b.end(), [](const Button& x) { return x.id == "ui_volume"; });
+        if (bar != b.end()) {
+          CHECK(sliderValue(*bar, bar->x, 0, 100, 5) == 0 && sliderValue(*bar, bar->x + bar->w, 0, 100, 5) == 100);
+          CHECK(sliderValue(*bar, bar->x + bar->w / 2, 0, 100, 5) == 50);
+        }
+      }
+    }
+    // the Hands page's header with the gear, the pointer on it, and a long name under the tabs
+    Canvas cv(1200, 760);
+    DashModel m;
+    m.game = "The Light Brigade: Definitive Edition";
+    m.live = LiveState::Live;
+    m.hover = "settings_open";
+    std::vector<Button> b;
+    drawDashboard(cv, m, b);
+    cv.savePNG(out + "/settings_gear_hover.png");
+    CHECK(std::any_of(b.begin(), b.end(), [](const Button& x) { return x.id == "settings_open"; }));
+  }
   if (fitViolations()) { printf("FAIL: words that don't fit their borders (see the FIT lines above)\n"); ++fails; }
   printf("fit: %d pictures checked, %d words too close to a border, too small or squeezed\n", fitPictures(), fitViolations());
   return fails ? 1 : 0;

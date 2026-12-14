@@ -337,6 +337,27 @@ void markTile(cairo_t* c, double x, double y, double w, double h) {
   handMark(c, cx + h * 0.030, cy + h * 0.025, s, ON_SIGNAL);
 }
 
+// A gear: the sign for Settings. (cx, cy) is its middle, r its outer radius.
+void gearMark(cairo_t* c, double cx, double cy, double r, RGB k) {
+  set(c, k);
+  const int teeth = 8;
+  const double inner = r * 0.74, half = 3.14159265358979 / teeth * 0.5;
+  cairo_new_path(c);
+  for (int i = 0; i < teeth; ++i) {
+    const double a = 2 * 3.14159265358979 * i / teeth;
+    cairo_line_to(c, cx + inner * std::cos(a - half * 1.6), cy + inner * std::sin(a - half * 1.6));
+    cairo_line_to(c, cx + r * std::cos(a - half), cy + r * std::sin(a - half));
+    cairo_line_to(c, cx + r * std::cos(a + half), cy + r * std::sin(a + half));
+    cairo_line_to(c, cx + inner * std::cos(a + half * 1.6), cy + inner * std::sin(a + half * 1.6));
+  }
+  cairo_close_path(c);
+  cairo_new_sub_path(c);
+  cairo_arc_negative(c, cx, cy, r * 0.34, 0, -2 * 3.14159265358979);
+  cairo_set_fill_rule(c, CAIRO_FILL_RULE_EVEN_ODD);
+  cairo_fill(c);
+  cairo_set_fill_rule(c, CAIRO_FILL_RULE_WINDING);
+}
+
 void check(cairo_t* c, double x, double y, double s, RGB k) {
   cairo_move_to(c, x, y + s * 0.55); cairo_line_to(c, x + s * 0.38, y + s * 0.9); cairo_line_to(c, x + s, y + s * 0.15);
   set(c, k); cairo_set_line_width(c, s * 0.2); cairo_set_line_cap(c, CAIRO_LINE_CAP_BUTT);
@@ -569,7 +590,7 @@ static void pageHeader(cairo_t* c, std::vector<Button>& btn, int width, const st
   label(c, L + 95, 82, 15, "Use the medium to fix the medium");
   // Lying down got a tab of its own (29 November), so they're a little narrower than the four were.
   const int nTabs = 5;
-  const double tabX = 456, tabY = 34, tabH = 42, tabW = 96, tabD = tabH * kLean;
+  const double tabX = 456, tabY = 28, tabH = 42, tabW = 96, tabD = tabH * kLean;
   const struct { DashPage p; const char* id; const char* name; } tabs[5] = {
       {DashPage::Hands, "page_hands", "Hands"}, {DashPage::Bindings, "page_bindings", "Bindings"}, {DashPage::Combos, "page_combos", "Combos"},
       {DashPage::Decaf, "page_decaf", "Decaf"}, {DashPage::Lie, "page_lie", "Lie down"}};
@@ -587,14 +608,25 @@ static void pageHeader(cairo_t* c, std::vector<Button>& btn, int width, const st
     caps(c, x + tabW / 2, tabY + 21 + tabText * 0.36, tabText, tabs[i].name, on ? INK : PAPER, 1, 1, 0);
     btn.push_back({i == 0 ? x : x + tabD / 2, tabY, tabW - tabD / 2, tabH, tabs[i].id});
   }
-  if (confirmClose) button(c, btn, R - 214, 30, 214, 46, "close", "Tap again to close", Danger);
-  else button(c, btn, R - 110, 30, 110, 46, "close", "Close", Outline);
-  const double right = R - (confirmClose ? 234 : 130);
-  // The page's note has the whole name. Up here it has to stay big enough to read and clear of the tabs, so it loses its end.
-  const double nameW = right - (tabX + nTabs * tabW - (nTabs - 1) * tabD + 12);
+  // Settings: a gear beside Close.
+  const double closeW = confirmClose ? 214 : 110, gx = R - closeW - 12 - 50;
+  button(c, btn, gx, 26, 50, 44, "settings_open", "", page == DashPage::Settings ? Solid : Outline);
+  gearMark(c, gx + 25, 48, 12, page == DashPage::Settings ? INK : PAPER);
+  if (confirmClose) button(c, btn, R - 214, 26, 214, 44, "close", "Tap again to close", Danger);
+  else button(c, btn, R - 110, 26, 110, 44, "close", "Close", Outline);
+  // The game, and whether changes reach it, on one line under the tabs, right-aligned (5 December): with a gear up there,
+  // the old place beside Close had room for about four letters. Here the whole name usually fits.
+  const double lineY = 92;  // about 10 px under the buttons, 4 above the rule
+  double nameRight = R;
+  if (live == LiveState::Live || live == LiveState::NextLaunch) {
+    const bool on = live == LiveState::Live;
+    const double w = caps(c, R, lineY, 14, on ? "Live in game" : "Applies next launch", PAPER, 1, 2, 1.4);
+    lamp(c, R - w - 20, lineY - 10, 11, on ? LIVE : SIGNAL);
+    nameRight = R - w - 36;
+  }
+  const double nameW = nameRight - tabX;
   if (!game.empty()) {
-    double size = 21;
-    while (size > 17 && textW(c, game, size, false) > nameW) size -= 1;
+    const double size = 15;
     auto chars = utf8Chars(game);
     std::string cut = game;
     for (size_t n = chars.size(); n > 1 && textW(c, cut, size, false) > nameW; --n) {
@@ -603,18 +635,11 @@ static void pageHeader(cairo_t* c, std::vector<Button>& btn, int width, const st
       while (!cut.empty() && cut.back() == ' ') cut.pop_back();
       cut += "...";
     }
-    text(c, right, 50, size, cut, false, PAPER, 1, 2);
+    text(c, nameRight, lineY, size, cut, false, PAPER, 1, 2);
   } else {
-    text(c, right, 50, 21, "No game running", false, DIM, 1, 2, nameW);
+    text(c, nameRight, lineY, 15, "No game running", false, DIM, 1, 2, nameW);
   }
-  if (live == LiveState::Live || live == LiveState::NextLaunch) {
-    const bool on = live == LiveState::Live;
-    // With five tabs there's less room up here: the words shrink to fit rather than run into the last tab.
-    const double room = right - (tabX + nTabs * tabW - (nTabs - 1) * tabD + 12) - 24;
-    const double w = caps(c, right, 77, 15, on ? "Live in game" : "Applies next launch", PAPER, 1, 2, 1.4, room);
-    lamp(c, right - w - 24, 65, 12, on ? LIVE : SIGNAL);
-  }
-  hline(c, L, R, 98, PAPER, 0.9, 2);
+  hline(c, L, R, 100, PAPER, 0.9, 2);
 }
 
 std::string dashKey(const DashModel& m) {
@@ -772,11 +797,11 @@ void drawDashboard(Canvas& cv, const DashModel& m, std::vector<Button>& btn) {
       // With the arrows out, the number sits between them, and ends where the arrow on the right starts.
       double end = tx1;
       if (m.fine) {
-        end = tx1 - arrowW - 8;
+        end = tx1 - arrowW - 10;
         const double ay = ry + (rowH - arrowH) / 2 + 1;
         for (int side = 0; side < 2; ++side) {
           const std::string id = std::string("nudge_") + (h ? "1_" : "0_") + std::to_string(i) + (side ? "_p" : "_m");
-          const double ax = side ? tx1 - arrowW : tx1 - 2 * arrowW - 100;
+          const double ax = side ? tx1 - arrowW : tx1 - 2 * arrowW - 96;
           frame(c, ax, ay, arrowW, arrowH, PAPER, 0.7, 2);
           fxOver(c, ax, ay, arrowW, arrowH, id);
           glyph(c, ax + arrowW / 2, ay + arrowH / 2, 7.5, side ? more[i] : less[i], PAPER);
@@ -903,7 +928,7 @@ void drawDecaf(Canvas& cv, const DecafModel& m, std::vector<Button>& btn) {
 
   text(c, L, 138, 27, "Hand smoothing", true, PAPER, 1, 0, m.sticksSwitch ? R - 330 - L : 0);
   if (m.sticksSwitch) steadySwitch(c, btn, R, false);
-  text(c, L, 164, 18, "One Euro filter on each hand's position and rotation: firm while the hand is still, loose as it moves. For aiming down sights.", false, DIM, 1, 0, R - L);
+  text(c, L, 164, 18, "One Euro filter: firm while the hand is still, loose as it moves. For aiming down sights.", false, DIM, 1, 0, m.sticksSwitch ? R - 330 - L : R - L);
 
   // The four steps, as tiles: what each feels like, and what it measured on a test hand (tests/test_decaf.cpp).
   struct Step { const char* line1; const char* line2; const char* measured; };
@@ -1183,12 +1208,12 @@ void drawDrift(Canvas& cv, const DriftModel& m, std::vector<Button>& btn) {
     }
     default:
       title = "Stick drift fix";
-      sub = any ? "The game sees center at rest, however worn the stick." : "A worn stick can rest off-center or report jumps. A half-minute check measures each stick, and the driver corrects the reading before the game sees it.";
+      sub = any ? "The game sees center at rest, however worn the stick." : "A half-minute check measures each stick, and the driver corrects what games see.";
   }
   // The switch back to steady hands sits where the step count goes during a check.
   const double titleR = !walking ? R - 330 : R - (step.empty() ? 0 : 150);
   text(c, L, 138, 27, title, true, PAPER, 1, 0, titleR - L);
-  text(c, L, 164, 18, sub, false, DIM, 1, 0, R - L);
+  text(c, L, 164, 18, sub, false, DIM, 1, 0, titleR - L);
   if (!step.empty()) caps(c, R, 138, 17, step, DIM, 1, 2);
   if (!walking) steadySwitch(c, btn, R, true);
 
@@ -1442,7 +1467,7 @@ std::string bindKey(const BindModel& m) {
 
 // One hand: the controller in the middle, the buttons down either side with a line to where each one really is.
 static void bindHand(cairo_t* c, std::vector<Button>& btn, const std::string& armedId, const std::string& targetId, const std::set<std::string>& litRows, const ControllerPicture* pic, const std::vector<BindRow>& rows, double X0, double W, double y0, double H) {
-  const double S = 184, px = X0 + (W - S) / 2, py = y0 + (H - S) / 2, cellW = (W - S) / 2 - 4, rowH = 35;
+  const double S = 184, px = X0 + (W - S) / 2, py = y0 + (H - S) / 2, cellW = (W - S) / 2 - 4, rowH = 34;
   if (pic) {
     cairo_set_source_surface(c, pic->image(), px, py);
     cairo_paint(c);
@@ -1487,7 +1512,7 @@ static void bindHand(cairo_t* c, std::vector<Button>& btn, const std::string& ar
         caps(c, tx, mid + 6, 17, r.markText.empty() ? (r.mark == 2 ? "Press " : "Touch ") + r.name : r.markText, armed ? ON_SIGNAL : SIGNAL_TEXT, 1, align, 1.2, tw);
       } else if (r.unused) {
         label(c, tx, cy + 14, 13, r.name, armed ? INK : DIM, align);
-        text(c, tx, cy + 27.5, 16, "Not used", false, armed ? INK : FAINT, 1, align, tw);
+        text(c, tx, cy + 26.5, 15, "Not used", false, armed ? INK : FAINT, 1, align, tw);
       } else if (r.action.empty()) {
         caps(c, tx, mid + 7, 18, r.name, armed ? INK : PAPER, 1, align, 1.2, tw);
       } else {
@@ -1496,10 +1521,10 @@ static void bindHand(cairo_t* c, std::vector<Button>& btn, const std::string& ar
         std::string says = r.action;
         const size_t both = says.find(" / ");
         if (both != std::string::npos && textW(c, says, 14, true) > tw) says = says.substr(0, both);
-        double sz = 16;
+        double sz = 15;
         while (sz > 13 && textW(c, says, sz, true) > tw) sz -= 1;
         says = clipped(c, says, sz, true, tw);
-        text(c, tx, cy + 27.5, sz, says, true, armed ? INK : PAPER, 1, align, tw);
+        text(c, tx, cy + 26.5, sz, says, true, armed ? INK : PAPER, 1, align, tw);
       }
       fxOver(c, cx, cy + 1, cellW, rowH - 2, r.id, true, armed, armed ? ON_SIGNAL : INK, a == 0 ? -1 : 1);
       btn.push_back({cx, cy, cellW, rowH, r.id, true});
@@ -1570,8 +1595,8 @@ void drawBindings(Canvas& cv, const BindModel& m, std::vector<Button>& btn) {
     const BindSide& s = *sides[i];
     const double y = panelY[i];
     hline(c, L, R, y, LINE);
-    const double tw = caps(c, L, y + 23, 19, s.title + (i ? " (yours)" : ""), PAPER, 1, 0, 1.6);
-    label(c, L + tw + 18, y + 22, 15, s.note, DIM);
+    const double tw = caps(c, L, y + 20, 19, s.title + (i ? " (yours)" : ""), PAPER, 1, 0, 1.6);
+    label(c, L + tw + 18, y + 19, 15, s.note, DIM);
     if (i == 1 && m.wiringChanged) button(c, btn, R - 160, y + 1, 160, 29, "bind_reset_wiring", "Reset remaps", Outline);
     if (i == 0 && !m.controls.empty()) {  // the game's different sets of controls, one at a time
       const double w = capsW(c, upper(m.controls), 16, 1.2), prevX = R - 54 - w - 54;
@@ -1893,9 +1918,9 @@ void drawRecorded(Canvas& cv, const RecordedModel& m, std::vector<Button>& btn) 
     }
     const double optY = 622, optW = mid - 12 - L, rx = mid + 12, segW = 200;
     recordedCaption(c, L, optY, optW, "Guided", "One question at a time.");
-    segments(c, btn, L, optY + 24, segW, 42, {{"macro_interview_off", "Off", !m.interviewOn, true}, {"macro_interview_on", "On", m.interviewOn, true}});
+    segments(c, btn, L, optY + 29, segW, 42, {{"macro_interview_off", "Off", !m.interviewOn, true}, {"macro_interview_on", "On", m.interviewOn, true}});
     recordedCaption(c, rx, optY, R - rx, "Capacitive touches", "Touches are recorded as well as presses.");
-    segments(c, btn, rx, optY + 24, segW, 42, {{"macro_touch_off", "Off", !m.touchesOn, true}, {"macro_touch_on", "On", m.touchesOn, true}});
+    segments(c, btn, rx, optY + 29, segW, 42, {{"macro_touch_off", "Off", !m.touchesOn, true}, {"macro_touch_on", "On", m.touchesOn, true}});
   } else if (m.waitShut && (m.step == 1 || m.step == 4)) {
     // This part happens with the dashboard shut. Steam Link keeps every button for the dashboard while it's open, and it's
     // easier in the game anyway.
@@ -1937,7 +1962,7 @@ void drawRecorded(Canvas& cv, const RecordedModel& m, std::vector<Button>& btn) 
       button(c, btn, R - 104, 122, 104, 44, "macro_steps_next", "Next", Outline, last < count);
     }
     // Everything below stays where it is, however many steps there are, so nothing can land on anything else.
-    const double end = recordedStrip(c, btn, m.tiles, m.selected, L, R, 176, 96, 72, 6, m.tileFirst, kRecordedTilesPerPage);
+    const double end = recordedStrip(c, btn, m.tiles, m.selected, L, R, 179, 96, 72, 6, m.tileFirst, kRecordedTilesPerPage);
     if (m.selected >= 0) {
       const double ctlY = end + 6, ctlH = 40;
       button(c, btn, L, ctlY, 170, ctlH, "macro_left", "Earlier", Outline, m.selected > 0);
@@ -1947,21 +1972,21 @@ void drawRecorded(Canvas& cv, const RecordedModel& m, std::vector<Button>& btn) 
     const double gridY = 378, rowH = 82, ctlH = 44, colW = mid - 12 - L, rx = mid + 12, row1 = gridY + 6, row2 = row1 + rowH, row3 = row2 + rowH;
     hline(c, L, R, gridY, LINE);
     recordedCaption(c, L, row1, colW, "Button", m.onTouch ? "Resting on it plays the macro." : "Pressing it plays the macro.");
-    if (m.plays.empty()) button(c, btn, L, row1 + 24, colW, ctlH, "macro_pick", "Choose a button", Primary);
-    else button(c, btn, L, row1 + 24, colW, ctlH, "macro_pick", m.plays, Solid);
+    if (m.plays.empty()) button(c, btn, L, row1 + 29, colW, ctlH, "macro_pick", "Choose a button", Primary);
+    else button(c, btn, L, row1 + 29, colW, ctlH, "macro_pick", m.plays, Solid);
     recordedCaption(c, rx, row1, R - rx, "When pressed", "Once per press, or repeating while held.");
-    segments(c, btn, rx, row1 + 24, R - rx, ctlH, {{"macro_once", "Once", !m.repeat, true}, {"macro_repeat", "While held", m.repeat, true}});
+    segments(c, btn, rx, row1 + 29, R - rx, ctlH, {{"macro_once", "Once", !m.repeat, true}, {"macro_repeat", "While held", m.repeat, true}});
     recordedCaption(c, L, row2, colW, "Name", "");
-    text(c, L + 8, row2 + 24 + 30, 21, m.name, true, PAPER, 1, 0, colW - 160);
-    button(c, btn, L + colW - 140, row2 + 24, 140, ctlH, "macro_rename", "Rename", Outline);
+    text(c, L + 8, row2 + 29 + 30, 21, m.name, true, PAPER, 1, 0, colW - 160);
+    button(c, btn, L + colW - 140, row2 + 29, 140, ctlH, "macro_rename", "Rename", Outline);
     recordedCaption(c, rx, row2, R - rx, "Timing", "As recorded, or a fixed short gap.");
-    segments(c, btn, rx, row2 + 24, R - rx, ctlH, {{"macro_mine", "As recorded", m.asRecorded, true}, {"macro_quick", "Quick", !m.asRecorded, true}});
+    segments(c, btn, rx, row2 + 29, R - rx, ctlH, {{"macro_mine", "As recorded", m.asRecorded, true}, {"macro_quick", "Quick", !m.asRecorded, true}});
     if (m.touches) {
       // Always there with Capacitive touches on. Only a take with touches and presses has anything to choose.
       const bool choice = m.touches == 2, kept = m.touches == 3 || (choice && m.withTouches);
       recordedCaption(c, rx, row3, R - rx, "Capacitive touches",
                       choice ? "Touches without a press." : m.touches == 3 ? "Only touches here, so they stay in." : "None this time, only presses.");
-      segments(c, btn, rx, row3 + 24, R - rx, ctlH, {{"macro_press_only", "Leave out", !kept, choice}, {"macro_touches", "Keep", kept, choice}});
+      segments(c, btn, rx, row3 + 29, R - rx, ctlH, {{"macro_press_only", "Leave out", !kept, choice}, {"macro_touches", "Keep", kept, choice}});
     }
     button(c, btn, L, 640, 140, 48, "macro_cancel", "Cancel", Outline);
     button(c, btn, L + 150, 640, 190, 48, "macro_again", "Record again", Outline);
@@ -2701,6 +2726,71 @@ void drawLie(Canvas& cv, const LieModel& m, std::vector<Button>& btn) {
   text(c, L, 670, 18, "While room view is open, the game goes back upright so the room looks right.", false, DIM, 1, 0, R - L);
   hline(c, L, R, 700);
   lieStatus(c, btn, m, L, R, 734);
+  g_hover = g_down = nullptr;
+}
+
+// ---------------------------------------------------------------- settings
+std::string settingsKey(const SettingsModel& m) {
+  return m.game + "|" + std::to_string(int(m.live)) + std::to_string(m.confirmClose) + "|" + std::to_string(m.uiVolume) + "|" + m.status +
+         std::to_string(m.statusGood) + "|" + updateNoteKey() + "|fx:" + m.hover + "," + m.down;
+}
+
+void drawSettings(Canvas& cv, const SettingsModel& m, std::vector<Button>& btn) {
+  btn.clear();
+  g_hover = &m.hover;
+  g_down = &m.down;
+  cairo_t* c = cv.c;
+  fit::drop(c); set(c, INK); cairo_paint(c);
+  const double L = 44, R = cv.w - 44;
+  pageHeader(c, btn, cv.w, m.game, m.live, m.confirmClose, DashPage::Settings);
+  text(c, L, 138, 27, "Settings", true, PAPER);
+  text(c, L, 164, 18, "These apply to every game.", false, DIM, 1, 0, R - L);
+  hline(c, L, R, 196, LINE);
+
+  // UI sound: one short tick each time something on this page is tapped. Off unless set.
+  const double y = 214;
+  caps(c, L, y + 24, 19, "UI sound", PAPER, 1, 0, 1.6);
+#ifndef _WIN32
+  // The Frame has no way to play it yet (platform_linux.cpp), so no slider that would do nothing.
+  text(c, L, y + 52, 17, "The Steam Frame version has no UI sound yet. On Windows it is a short tick each time you tap something here.", false, DIM, 1, 0, R - L);
+  (void)m.uiVolume;
+#else
+  text(c, L, y + 52, 17, "A short tick each time you tap something here. Played through Windows' default audio device.", false, DIM, 1, 0, R - L);
+  const double fy = y + 72, fh = 56, ty = fy + 26;
+  // A slider like Decaf's strength: Off at the left, 100% at the right, tapped or dragged.
+  text(c, L, ty + 10, 28, m.uiVolume ? std::to_string(m.uiVolume) + "%" : "Off", true, PAPER);
+  const double x0 = L + 150, x1 = R - 24;
+  const auto at = [&](int pct) { return x0 + (x1 - x0) * pct / 100.0; };
+  const int pct = std::max(0, std::min(100, m.uiVolume));
+  hline(c, x0, x1, ty, LINE, 1, 6);
+  hline(c, x0, at(pct), ty, SIGNAL, 1, 6);
+  for (int t = 0; t <= 100; t += 25) {
+    set(c, DIM, 0.7);
+    cairo_set_line_width(c, 1.5);
+    cairo_move_to(c, at(t), ty + 8);
+    cairo_line_to(c, at(t) - 10 * kLean, ty + 18);
+    cairo_stroke(c);
+  }
+  label(c, x0, fy + 56, 14, "Off", DIM);
+  label(c, x1, fy + 56, 14, "100%", DIM, 2);
+  const double kw = 20, kh = 38;
+  const bool lit = m.down == "ui_volume" || m.hover == "ui_volume";
+  slab(c, at(pct) - kw / 2, ty - kh / 2, kw, kh, lit ? SIGNAL : PAPER);
+  btn.push_back({x0 - 14, fy, x1 - x0 + 28, fh, "ui_volume"});
+#endif
+
+  hline(c, L, R, 700);
+  const double baseY = 734;
+  if (!m.status.empty()) {
+    if (m.statusGood) lamp(c, L, baseY - 13, 14, LIVE);
+    text(c, L + (m.statusGood ? 26 : 0), baseY, 19, m.status, true, PAPER, 1, 0, R - L - 26);
+  } else if (!updateLine(c, btn, L, R, baseY)) {
+#ifdef _WIN32
+    text(c, L, baseY, 19, "Saved on this PC. Windows only for now: the Steam Frame has no UI sound yet.", false, DIM, 1, 0, R - L);
+#else
+    text(c, L, baseY, 19, "Saved on this headset.", false, DIM, 1, 0, R - L);
+#endif
+  }
   g_hover = g_down = nullptr;
 }
 

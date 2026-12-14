@@ -123,7 +123,15 @@ inline const char* kFrameRemap = R"({
       {"from": "/user/hand/right/input/a", "to": "/user/hand/right/input/a", "mirror": false},
       {"from": "/user/hand/right/input/b", "to": ["/user/hand/right/input/b", "/user/hand/right/input/x", "/user/hand/right/input/y"], "mirror": false}
     ],
-    "remappings": [{"remapping_mode": "replace", "from": {"path": "/user/hand/left/input/menu"}, "to": {"path": "/user/hand/left/input/view"}}]
+    "remappings": [
+      {"remapping_mode": "replace", "from": {"path": "/user/hand/left/input/menu"}, "to": {"path": "/user/hand/left/input/view"}},
+      {"remapping_mode": "multiple", "from": {"path": "/user/hand/right/input/trigger", "mode": "trigger", "input": "click"}, "to": {"path": "/user/hand/right/input/trigger", "mode": "button", "input": "click", "parameters": {"click_activate_threshold": "0.7", "click_deactivate_threshold": "0.65", "haptic_amplitude": "0"}}},
+      {"remapping_mode": "multiple", "from": {"path": "/user/hand/left/input/trigger", "mode": "trigger", "input": "click"}, "to": {"path": "/user/hand/left/input/trigger", "mode": "button", "input": "click", "parameters": {"click_activate_threshold": "0.7", "click_deactivate_threshold": "0.65", "haptic_amplitude": "0"}}},
+      {"remapping_mode": "multiple", "from": {"path": "/user/hand/right/input/trigger", "mode": "trigger", "input": "click"}, "to": {"path": "/user/hand/right/input/bumper", "mode": "button", "input": "click"}},
+      {"remapping_mode": "multiple", "from": {"path": "/user/hand/left/input/trigger", "mode": "trigger", "input": "click"}, "to": {"path": "/user/hand/left/input/bumper", "mode": "button", "input": "click"}},
+      {"from": {"path": "/user/hand/right/input/grip", "mode": "trigger", "input": "click"}, "to": {"path": "/user/hand/right/input/grip", "mode": "button", "input": "click", "parameters": {"click_activate_threshold": "0.7", "click_deactivate_threshold": "0.65", "haptic_amplitude": "0"}}},
+      {"from": {"path": "/user/hand/left/input/grip", "mode": "trigger", "input": "click"}, "to": {"path": "/user/hand/left/input/grip", "mode": "button", "input": "click", "parameters": {"click_activate_threshold": "0.7", "click_deactivate_threshold": "0.65", "haptic_amplitude": "0"}}}
+    ]
   }]
 })";
 

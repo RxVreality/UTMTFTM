@@ -1,21 +1,19 @@
 #pragma once
-// Click sounds for the dashboard: a short tick on a button, a slightly lower one on a tab, two rising notes when something is
-// switched on or locked in, and a soft low one for a greyed-out button that can't do anything now.
+// The dashboard's tap sound: one short tick for every tap, at the UI volume set on the Settings page. Off by default:
+// one input gets one sound, and nothing unless asked.
 //
-// Made to cost nothing while nobody is clicking: there are no sound files and nothing is loaded at start. The first click
-// builds that sound from a few lines of maths (40 to 90 ms, about 3.5 to 8 KB) and hands it to Windows to play in the
-// background. Between clicks no audio device, thread or timer of ours is running. Measured on a test PC, 5 December 2026
-// (silent samples through the same call): about 1.3 ms of this program's processor time per click and 6.6 ms in Windows'
-// own audio service, and 0.00 ms in the 10 seconds after.
+// Made to cost nothing while nobody is tapping: there's no sound file, and with the volume at Off nothing is built or
+// loaded at all. Otherwise the first tap builds the tick from a few lines of maths (40 ms, 3.5 KB) and hands it to Windows to
+// play in the background. Between taps no audio device, thread or timer of ours is running. Measured on a Windows PC,
+// 5 December 2026 (silent samples through the same call): the first tap about 5 ms, later ones about 0.2 ms, and nothing in
+// the second after.
 //
-// Windows only for now: platform::playWav does nothing on the Steam Frame. UTMTFTM_NO_SOUND=1 turns it off.
+// Windows only for now: platform::playWav does nothing on the Steam Frame.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <cstdlib>
 #include <cstring>
 #include <initializer_list>
-#include <string>
 #include <vector>
 
 #include "platform.h"
@@ -23,44 +21,35 @@
 namespace fh {
 namespace uisound {
 
-enum class Kind { Click, Tab, Confirm, Unavailable };
-
 constexpr int kRate = 44100;      // samples a second, mono, 16 bit
-constexpr double kPeak = 0.22;    // of full scale, about -13 dB: quiet on purpose, Windows' volume sets the rest
+constexpr double kMaxPeak = 0.45; // of full scale at 100%, about -7 dB. 70% is about -13 dB, the first level tried
 
-// Which sound a tap on this button makes.
-inline Kind kindFor(const std::string& id, bool enabled) {
-  if (!enabled) return Kind::Unavailable;
-  const auto starts = [&](const char* p) { return id.rfind(p, 0) == 0; };
-  const auto ends = [&](const char* s) {
-    const size_t n = std::strlen(s);
-    return id.size() >= n && id.compare(id.size() - n, n, s) == 0;
-  };
-  if (starts("page_") || starts("decaf_part_")) return Kind::Tab;
-  if (ends("_on") || id == "macro_save" || id == "macro_ask_next" || id == "drift_check" || id == "update_go") return Kind::Confirm;
-  return Kind::Click;
+// The UI volume, 0 (Off) to 100 percent.
+inline int& volumeRef() {
+  static int v = 0;
+  return v;
+}
+inline void setVolume(int pct) { volumeRef() = std::clamp(pct, 0, 100); }
+inline int volume() { return volumeRef(); }
+
+// How loud the tick peaks at a volume: a square law, so the steps sound even.
+inline double peakAt(int pct) {
+  const double f = std::clamp(pct, 0, 100) / 100.0;
+  return kMaxPeak * f * f;
 }
 
-// The setting: on unless UTMTFTM_NO_SOUND is set to something other than 0.
-inline bool enabledFrom(const char* value) { return !(value && *value && std::strcmp(value, "0") != 0); }
-inline bool enabled() {
-  static const bool on = enabledFrom(std::getenv("UTMTFTM_NO_SOUND"));
-  return on;
-}
-
-// For tests only, and only before the first play: 0 makes every sound silence, so a test can time the whole path
-// without anything coming out of a speaker.
-inline double& gain() {
+// For tests only: 0 makes the tick silence at any volume, so a test can time the whole path, device and all, without
+// anything coming out of a speaker.
+inline double& testGain() {
   static double g = 1.0;
   return g;
 }
-inline void setGain(double g) { gain() = g; }
 
 struct Part { double freq, level; };
 
 // A few sine partials with a fast decay: a 1 ms attack, an exponential fall (tauMs), a 4 ms release so it ends on silence,
-// an optional glide of the pitch to this fraction of itself, and an optional half-millisecond noise tick at the start.
-inline std::vector<double> tone(std::initializer_list<Part> parts, double ms, double tauMs, double glide = 0, double snap = 0) {
+// and an optional half-millisecond noise tick at the start.
+inline std::vector<double> tone(std::initializer_list<Part> parts, double ms, double tauMs, double snap = 0) {
   const int n = int(kRate * ms / 1000);
   std::vector<double> out;
   out.resize(size_t(n));
@@ -75,8 +64,7 @@ inline std::vector<double> tone(std::initializer_list<Part> parts, double ms, do
     double s = 0;
     size_t k = 0;
     for (const Part& p : parts) {
-      const double f = glide > 0 ? p.freq * (1 + (glide - 1) * (double(i) / n)) : p.freq;
-      phase[k] += twoPi * f / kRate;
+      phase[k] += twoPi * p.freq / kRate;
       s += p.level * std::sin(phase[k]);
       ++k;
     }
@@ -89,30 +77,19 @@ inline std::vector<double> tone(std::initializer_list<Part> parts, double ms, do
   return out;
 }
 
-// The sound as samples between -1 and 1, scaled so its loudest point is kPeak times the gain.
-inline std::vector<double> samples(Kind k, double g = 1.0) {
-  std::vector<double> s;
-  switch (k) {
-    case Kind::Click: s = tone({{2200, 1.0}, {4400, 0.25}}, 40, 7, 0, 0.5); break;
-    case Kind::Tab: s = tone({{1500, 1.0}, {2250, 0.6}}, 60, 11); break;
-    case Kind::Confirm: {
-      s = tone({{1200, 1.0}}, 34, 9);
-      const std::vector<double> second = tone({{1800, 1.0}}, 46, 11);
-      s.insert(s.end(), second.begin(), second.end());
-      break;
-    }
-    case Kind::Unavailable: s = tone({{260, 1.0}, {520, 0.2}}, 90, 20, 0.78); break;
-  }
+// The tick as samples between -1 and 1, its loudest point at the volume's peak.
+inline std::vector<double> samples(int pct, double gain = 1.0) {
+  std::vector<double> s = tone({{2200, 1.0}, {4400, 0.25}}, 40, 7, 0.5);
   double peak = 0;
   for (double v : s) peak = std::max(peak, std::fabs(v));
-  const double scale = peak > 0 ? kPeak * g / peak : 0;
+  const double scale = peak > 0 ? peakAt(pct) * gain / peak : 0;
   for (double& v : s) v *= scale;
   return s;
 }
 
-// The sound as a whole WAV file in memory: what Windows plays.
-inline std::vector<uint8_t> wav(Kind k, double g = 1.0) {
-  const std::vector<double> s = samples(k, g);
+// The tick as a whole WAV file in memory: what Windows plays.
+inline std::vector<uint8_t> wav(int pct, double gain = 1.0) {
+  const std::vector<double> s = samples(pct, gain);
   const uint32_t bytes = uint32_t(s.size() * 2);
   std::vector<uint8_t> out(44 + bytes);
   const auto put32 = [&](size_t at, uint32_t v) { for (int i = 0; i < 4; ++i) out[at + size_t(i)] = uint8_t(v >> (8 * i)); };
@@ -125,13 +102,14 @@ inline std::vector<uint8_t> wav(Kind k, double g = 1.0) {
   return out;
 }
 
-// Plays the sound for a tap. Each sound is built the first time it's wanted and kept: Windows plays from that memory
-// after this returns, so it has to stay where it is.
-inline void play(Kind k) {
-  if (!enabled()) return;
-  static std::vector<uint8_t> cache[4];
-  std::vector<uint8_t>& w = cache[int(k)];
-  if (w.empty()) w = wav(k, gain());
+// Plays the tick for a tap, at the UI volume. At Off it returns before anything is built or loaded. Each volume's tick is
+// built the first time it's wanted and kept: Windows plays from that memory after this returns, so it has to stay put.
+inline void play() {
+  const int pct = volume();
+  if (pct <= 0) return;
+  static std::vector<uint8_t> cache[101];
+  std::vector<uint8_t>& w = cache[pct];
+  if (w.empty()) w = wav(pct, testGain());
   platform::playWav(w.data());
 }
 

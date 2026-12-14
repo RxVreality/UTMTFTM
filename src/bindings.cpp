@@ -220,6 +220,14 @@ void Library::load(const Dirs& d) {
     h.model[1] = modelOnDisk(d.steamvr, std::string(k.stem) + k.suffix[1]);
     if (profiles.count(h.type) && !h.model[0].empty() && !h.model[1].empty()) headsets.push_back(h);
   }
+  for (const auto& [type, remap] : remaps) {
+    auto p = profiles.find(type);
+    if (p == profiles.end()) continue;
+    for (const auto& layout : remap["layouts"]) {
+      const std::string from = layout["from_controller_type"].asString();
+      if (!from.empty() && !p->second.layouts.count(from)) p->second.layouts[from] = layout;
+    }
+  }
 }
 
 // ---------------------------------------------------------------- a game's bindings
@@ -730,7 +738,36 @@ static int emitPart(Json::Value& sources, const std::string& mine, const Input& 
   return n;
 }
 
+// The parts of one source that SteamVR's table moves to another mode for good, rather than as well ("multiple"). Another
+// Fisherman's Tale's grip, seen on my Frame on 5 December: the Frame's table turns a grip's click into a press at 70% pull, and
+// the click itself goes. The trigger's rule says "multiple", so its click stays as well.
+static std::vector<std::string> movedParts(const Json::Value* layout, const std::string& path, const std::string& mine, const Json::Value& src) {
+  std::vector<std::string> out;
+  if (!layout) return out;
+  for (const auto& r : (*layout)["remappings"]) {
+    const Json::Value& f = r["from"];
+    if (!f.isMember("mode") || !f.isMember("input") || r.get("remapping_mode", "replace").asString() == "multiple") continue;
+    if (after(f["path"].asString(), "/user/hand/") != path || f["mode"].asString() != src["mode"].asString()) continue;
+    if (after(r["to"]["path"].asString(), "/user/hand/") != mine) continue;
+    const std::string input = f["input"].asString();
+    if (src["inputs"].isMember(input)) out.push_back(input);
+  }
+  return out;
+}
+
 Json::Value translate(const Json::Value& from, const Wiring& wiring, const Profile& theirs, const Profile& yours, std::map<std::string, int>* hits) {
+  // SteamVR's table for this pair, if there is one, and the paths its rules start from, exactly as written.
+  const Json::Value* layout = nullptr;
+  if (auto it = yours.layouts.find(theirs.type); it != yours.layouts.end()) layout = &it->second;
+  std::set<std::string> named;
+  if (layout) {
+    for (const auto& r : (*layout)["autoremappings"]) {
+      const std::string a = after(r["from"].asString(), "/user/hand/");
+      named.insert(a);
+      if (r.get("mirror", true).asBool() && !swapHand(a).empty()) named.insert(swapHand(a));
+    }
+    for (const auto& r : (*layout)["remappings"]) named.insert(after(r["from"]["path"].asString(), "/user/hand/"));
+  }
   // Their input -> the ones of yours that act as it. Parts of controls go in afterwards, on top.
   std::map<std::string, std::vector<std::string>> onto;
   for (const auto& [mine, their] : wiring)
@@ -746,8 +783,19 @@ Json::Value translate(const Json::Value& from, const Wiring& wiring, const Profi
   // Anything the wiring doesn't mention stays where it is, if your controller has it at all. That's the right hand's
   // system button on most of them, which profiles only list on one side.
   std::map<std::string, std::vector<std::string>> same;
+  std::set<std::string> asWritten;  // paths SteamVR's table leaves alone
   auto targets = [&](const std::string& path) -> const std::vector<std::string>& {
-    const std::string row = theirs.rowOf(path);
+    std::string row = theirs.rowOf(path);
+    // A menu button under a name their controller doesn't list, like Another Fisherman's Tale's application_menu on Touch
+    // (which calls it system): SteamVR's table only moves the names it lists, so it stays as written, and a controller
+    // without that name has nothing for it. Seen on my Frame on 5 December: its Pause wasn't put on View.
+    if (layout && !row.empty() && row != path && !named.count(path)) {
+      const size_t slash = path.find('/');
+      if (slash != std::string::npos && !theirs.find(path.substr(0, slash), path.substr(slash))) {
+        row.clear();
+        asWritten.insert(path);
+      }
+    }
     auto it = onto.find(row.empty() ? path : row);
     if (it != onto.end()) return it->second;
     std::vector<std::string>& s = same[path];
@@ -769,10 +817,25 @@ Json::Value translate(const Json::Value& from, const Wiring& wiring, const Profi
     for (const auto& src : set["sources"]) {
       const std::string path = after(src["path"].asString(), "/user/hand/");
       if (path.empty()) { sources.append(src); continue; }
-      for (const std::string& mine : targets(path)) {
+      const auto& mines = targets(path);
+      // SteamVR copies it unchanged, even onto a name your controller doesn't have. So does this, so the file it writes acts
+      // the same as SteamVR's own.
+      if (asWritten.count(path) && !yourInput(path)) { sources.append(src); continue; }
+      for (const std::string& mine : mines) {
         const Input* to = yourInput(mine);
         if (!to) continue;
-        for (const Json::Value& adapted : adaptSource(src, mine, *to)) sources.append(adapted);
+        std::vector<Json::Value> adapted = adaptSource(src, mine, *to);
+        for (const std::string& part : movedParts(layout, path, mine, src)) {
+          // Only once the press that takes its place is there.
+          const bool pressed = std::any_of(adapted.begin(), adapted.end(), [&](const Json::Value& a) {
+            return a["mode"].asString() == "button" && a["inputs"].isMember(part) && a["inputs"][part] == src["inputs"][part];
+          });
+          if (!pressed) continue;
+          for (Json::Value& a : adapted)
+            if (a["mode"] == src["mode"]) a["inputs"].removeMember(part);
+          adapted.erase(std::remove_if(adapted.begin(), adapted.end(), [](const Json::Value& a) { return a["inputs"].empty(); }), adapted.end());
+        }
+        for (const Json::Value& a : adapted) sources.append(a);
       }
     }
     // Parts with jobs of their own: first they stop doing the rest of the control's, then they get theirs.

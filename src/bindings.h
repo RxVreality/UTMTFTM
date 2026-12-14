@@ -43,6 +43,8 @@ struct Profile {
   std::map<std::string, std::string> mirror;  // right/input/a <-> left/input/dpad_down, as written in the profile
   std::vector<std::string> poses;             // "/pose/raw", ...
   Json::Value defaultBindings;
+  // SteamVR's remapping table to this controller, one layout per controller it translates from ("oculus_touch" -> its layout).
+  std::map<std::string, Json::Value> layouts;
 
   const Input* find(const std::string& hand, const std::string& key) const;
   // "left/input/menu" -> the row it belongs to, which isn't always the same name. Empty if there's no such input.

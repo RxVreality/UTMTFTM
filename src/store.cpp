@@ -96,6 +96,7 @@ bool Store::load() {
   }
   decafAll = std::clamp(v.get("decaf_all", 0).asInt(), 0, decaf::kLevels - 1);
   decafPctAll = std::clamp(v.get("decaf_pct_all", 100).asInt(), decaf::kMinPct, decaf::kMaxPct);
+  uiVolume = std::clamp(v.get("ui_volume", 0).asInt(), 0, 100);
   const Json::Value& lie = v["lie_down"];
   if (lie.isObject()) {
     lieOn = lie.get("on", false).asBool();
@@ -134,6 +135,7 @@ bool Store::save() const {
   }
   v["decaf_all"] = decafAll;
   v["decaf_pct_all"] = decafPctAll;
+  v["ui_volume"] = uiVolume;
   v["lie_down"]["on"] = lieOn;
   v["lie_down"]["standing"] = lieStanding;
   v["lie_down"]["sit_cm"] = lieSitCm;

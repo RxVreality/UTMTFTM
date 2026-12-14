@@ -80,7 +80,7 @@ struct DashModel {
 };
 
 // The pages share the dashboard panel. This says which one's showing.
-enum class DashPage { Hands, Bindings, Combos, Recorded, Decaf, Update, Drift, Lie };
+enum class DashPage { Hands, Bindings, Combos, Recorded, Decaf, Update, Drift, Lie, Settings };
 
 // The Windows version is a beta, the Frame's isn't: the Windows build is still a work in progress next to the native
 // ARM64 Linux one that goes on the Steam Frame. Every page's header then has a BETA tag after the
@@ -115,6 +115,19 @@ struct UpdateModel {
 };
 std::string updateKey(const UpdateModel& m);
 void drawUpdate(Canvas& cv, const UpdateModel& m, std::vector<Button>& buttons);
+
+// Settings: what applies everywhere, behind the gear in the header. For now the UI volume (off by default).
+struct SettingsModel {
+  std::string game;
+  LiveState live = LiveState::NoGame;
+  bool confirmClose = false;
+  int uiVolume = 0;  // 0 Off to 100 percent
+  std::string status;
+  bool statusGood = false;
+  std::string hover, down;
+};
+std::string settingsKey(const SettingsModel& m);
+void drawSettings(Canvas& cv, const SettingsModel& m, std::vector<Button>& buttons);
 
 // A fine adjust arrow: "nudge_<hand>_<axis>_<p or m>". axis as in nudged(), in placement.h.
 bool parseNudge(const std::string& id, int& hand, int& axis, int& dir);

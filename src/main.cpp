@@ -383,6 +383,7 @@ struct App {
 
   bool init() {
     if (!store.load()) store.save();
+    uisound::setVolume(store.uiVolume);
     store.handWeights = Store::loadHandWeights(g_root + "/input/hand_weights.json");
     in.init();
     std::string gpu;
@@ -1231,6 +1232,18 @@ struct App {
 
   // How much of the step: the Decaf page's slider (MMeNDtal's fine tune idea). While the
   // laser drags it, the hands follow live and nothing's written; letting go saves it, the way Save for says.
+  // The UI volume, from the Settings page's slider. While the laser drags it nothing is written; letting go saves it and
+  // plays the tick at the new level.
+  void setUiVolume(int pct, bool save) {
+    store.uiVolume = std::clamp(pct, 0, 100);
+    uisound::setVolume(store.uiVolume);
+    dashPoke = true;
+    if (!save) return;
+    store.save();
+    uisound::play();
+    setStatus(store.uiVolume ? "UI sound at " + std::to_string(store.uiVolume) + "%." : "UI sound off.", Good);
+  }
+
   void setDecafPct(int pct, bool save) {
     store.setDecafPct(sceneKey, sceneName, pct, saveForGame && !sceneKey.empty());
     store.publishDecaf();
@@ -1324,6 +1337,20 @@ struct App {
         drawRecorded(dashCv, m, buttons);
         drawn = true;
       });
+    else if (page == DashPage::Settings) {
+      SettingsModel m;
+      m.game = sceneKey.empty() ? "" : sceneName;
+      m.live = sceneKey.empty() ? LiveState::NoGame : LiveState::Live;
+      m.confirmClose = Clock::now() < confirmUntil;
+      m.uiVolume = store.uiVolume;
+      if (Clock::now() < statusUntil) { m.status = status; m.statusGood = statusGood; }
+      m.hover = fx.hover;
+      m.down = fx.down;
+      key = settingsKey(m);
+      if (!dashForce && key == dashDrawn) return;
+      drawSettings(dashCv, m, buttons);
+      drawn = true;
+    }
     else if (page == DashPage::Update) {
       UpdateModel m = updateModel();
       key = updateKey(m);
@@ -1389,7 +1416,7 @@ struct App {
     if (const Button* hb = hitButton(buttons, x, y)) {
       const std::string id = hb->id;  // copy: buttons are rebuilt on the next draw
       logf("click %s%s", id.c_str(), hb->enabled ? "" : " (greyed)");
-      uisound::play(uisound::kindFor(id, hb->enabled));
+      if (id != "ui_volume") uisound::play();  // the volume slider plays at its new level, below
       // A newer version: its page, from any page's header, and back to where you were.
       if (id == "update_open") {
         if (page != DashPage::Update) beforeUpdate = page;
@@ -1402,6 +1429,18 @@ struct App {
         if (id == "update_go" && hb->enabled) updater.install();
         else if (id == "update_close") page = beforeUpdate;
         if (id == "update_go" || id == "update_close") { dashForce = true; return; }
+      }
+      // Settings, behind the gear: for now the UI volume, saved for every game.
+      if (id == "settings_open") {
+        page = DashPage::Settings;
+        statusUntil = {};
+        dashForce = true;
+        return;
+      }
+      if (page == DashPage::Settings && id == "ui_volume") {
+        if (const Button* s = findButton(buttons, id)) setUiVolume(sliderValue(*s, x, 0, 100, 5), true);
+        dashForce = true;
+        return;
       }
       if (id == "macro_back") {
         page = DashPage::Combos;
@@ -1425,7 +1464,7 @@ struct App {
         return;
       }
       if (page == DashPage::Drift && id.rfind("page_", 0) == 0) stickDrift.leave();  // another tab: a check part way through stops
-      if (page != DashPage::Hands && page != DashPage::Decaf && page != DashPage::Drift && page != DashPage::Lie && id != "close" && id.rfind("page_", 0) != 0) {
+      if (page != DashPage::Hands && page != DashPage::Decaf && page != DashPage::Drift && page != DashPage::Lie && page != DashPage::Settings && id != "close" && id.rfind("page_", 0) != 0) {
         const bool combos = page == DashPage::Combos, rec = page == DashPage::Recorded;
         const bool guide = (page == DashPage::Bindings || combos) && bindings.loaded() && bindings.guided(page);
         guarded([&] {
@@ -2011,6 +2050,8 @@ struct App {
           // Dragging the Decaf slider: the hands follow as it moves, even with the laser off the bar.
           if (fx.down == "decaf_strength" && page == DashPage::Decaf)
             if (const Button* s = findButton(buttons, "decaf_strength")) setDecafPct(sliderValue(*s, x, kDecafMinPct, kDecafMaxPct, 5), false);
+          if (fx.down == "ui_volume" && page == DashPage::Settings)
+            if (const Button* s = findButton(buttons, "ui_volume")) setUiVolume(sliderValue(*s, x, 0, 100, 5), false);
           break;
         case vr::VREvent_MouseButtonDown: b = hitButton(buttons, x, y); fx.press(b ? b->id : ""); dashPoke = true; break;
         case vr::VREvent_MouseButtonUp:
@@ -2018,6 +2059,11 @@ struct App {
           if (fx.down == "decaf_strength" && page == DashPage::Decaf && !(hitButton(buttons, x, y) && hitButton(buttons, x, y)->id == "decaf_strength")) {
             fx.release();
             setDecafPct(store.decafPct(sceneKey), true);
+            break;
+          }
+          if (fx.down == "ui_volume" && page == DashPage::Settings && !(hitButton(buttons, x, y) && hitButton(buttons, x, y)->id == "ui_volume")) {
+            fx.release();
+            setUiVolume(store.uiVolume, true);
             break;
           }
           onClick(x, y);

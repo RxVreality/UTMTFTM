@@ -181,6 +181,36 @@ static void testFixture(const std::string& work, const std::string& out) {
     check(got.size() == 5, "and that's all of it");
   }
 
+  // Another Fisherman's Tale, 5 December: the headset check found SteamVR's translation from its Quest binding differs from
+  // ours in two ways, both from the Frame's own table. A grip's click becomes a press at 70% pull and doesn't stay as well (the
+  // rule has no "multiple"), and its Pause, on application_menu, which Touch doesn't list and the table doesn't name, stays
+  // there, so no Frame button has it. Written the way the game writes them.
+  {
+    Json::Value from;
+    Json::CharReaderBuilder b;
+    std::string errs;
+    std::stringstream text("{\"bindings\": {\"/actions/main\": {\"sources\": ["
+                           "{\"path\": \"/user/hand/left/input/grip\", \"mode\": \"trigger\", \"inputs\": {\"click\": {\"output\": \"/actions/main/in/grab\"}}},"
+                           "{\"path\": \"/user/hand/left/input/grip\", \"mode\": \"trigger\", \"inputs\": {\"pull\": {\"output\": \"/actions/main/in/closure\"}}},"
+                           "{\"path\": \"/user/hand/left/input/application_menu\", \"mode\": \"button\", \"inputs\": {\"click\": {\"output\": \"/actions/main/in/pause\"}}},"
+                           "{\"path\": \"/user/hand/left/input/menu\", \"mode\": \"button\", \"inputs\": {\"click\": {\"output\": \"/actions/main/in/menu\"}}},"
+                           "{\"path\": \"/user/hand/left/input/trigger\", \"mode\": \"trigger\", \"inputs\": {\"click\": {\"output\": \"/actions/main/in/fire\"}}}]}}}");
+    Json::parseFromStream(b, text, &from, &errs);
+    const std::set<std::string> got = sourcesOf(translate(from, w, *lib.profile("oculus_touch"), *lib.profile("frame_controller")));
+    const std::string in = "/user/hand/left/input/", act = "/actions/main/in/";
+    check(got.count(in + "grip button click " + act + "grab"), "Another Fisherman's Tale, 5 December: a grip's click becomes a press at a set pull");
+    check(!got.count(in + "grip trigger click " + act + "grab"), "Another Fisherman's Tale, 5 December: and doesn't stay a click as well, as SteamVR's table says");
+    check(got.count(in + "grip trigger pull " + act + "closure"), "Another Fisherman's Tale, 5 December: the grip's pull stays");
+    check(got.count(in + "trigger trigger click " + act + "fire") && got.count(in + "trigger button click " + act + "fire"),
+          "Another Fisherman's Tale, 5 December: the trigger's click stays as well, its rule says multiple");
+    bool pauseOnAButton = false;
+    for (const auto& s : got)
+      if (s.find(act + "pause") != std::string::npos) pauseOnAButton = pauseOnAButton || s.find("application_menu") == std::string::npos;
+    check(!pauseOnAButton && got.count(in + "application_menu button click " + act + "pause"),
+          "Another Fisherman's Tale, 5 December: Pause stays on application_menu as written, so no Frame button has it, as in SteamVR's own translation");
+    check(got.count(in + "view button click " + act + "menu"), "Another Fisherman's Tale, 5 December: a menu written as menu still goes to View, which the table names");
+  }
+
   // Budget Cuts 2 binds X and Y on a Quest's right hand, which has no X or Y. SteamVR keeps those on the Frame's right X and
   // Y, as well as what they act as. Seen on my Frame, 11 November: right X lost Inventory.
   {
