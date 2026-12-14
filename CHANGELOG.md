@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.6.7
+
+New:
+
+- **Settings**, behind the gear beside Close. On Windows it has a volume slider for UI sound: one short tick each time you tap something in the dashboard. It's off by default, and at Off nothing is built or loaded. The Frame's Settings page says it has no UI sound.
+
+Changed:
+
+- The text inside the app is reworded to read like the README: it names the real thing (input, action, binding, driver, preview hand) and gives the cause when something can't be done. "Rewired" is now "Remapped", "jobs" are "actions", the ghost is the "preview hand" and the interview is "Guided".
+- Words no longer run into the edge of their button or under its hover highlight. Every page picture the tests draw is now checked for that, and a build fails if any text is closer than 7 px to its border, smaller than 12 px or squeezed to fit. Tabs, controller labels and a few buttons got wider or taller for it.
+- The game name and **Live in game** sit on their own line under the tabs.
+- The Lying down picture no longer has a frame round it.
+
+Fixed:
+
+- The bindings page's starting layout for Quest-style games could differ from SteamVR's own translation for the Frame in two ways. A grip-click rule that SteamVR applies as a move (the old part stops working) was treated as a copy, and a game's `application_menu` was renamed to View where SteamVR leaves it as written. Found by comparing with the translation SteamVR wrote for Another Fisherman's Tale. It now matches SteamVR's in every game I've checked.
+
 ## 0.6.6
 
 Changed:

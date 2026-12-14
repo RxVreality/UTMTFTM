@@ -1,30 +1,28 @@
-A fix for placing a hand in games that pause when SteamVR's menu opens, and lying down is now marked Alpha. Worth updating if one of your games pauses when you open the SteamVR menu.
+Cleaner text in the app, a Settings page with optional UI sound on Windows, and a closer match to SteamVR's own button translation for the Frame. Nothing changes in how hands, bindings or Decaf work in a game.
 
 **How it works**
 
-- **Buttons while placing:** some games, Into the Radius 2 among them, pause when the SteamVR menu opens and stay paused after it shuts, until you click Resume with the trigger. UTMTFTM took over the controller buttons the moment the menu shut, and the trigger is also what locks a hand in, so that click ended the placing before you'd grabbed anything. Now the buttons stay with the game until you grab your hand (or press No offset), and a trigger pulled before that is left to the game. Thanks to Nailbunny79 for the report ([#6](https://github.com/RxVreality/UTMTFTM/issues/6)).
-- **A heads-up on the panel:** until your first grab, the panel next to your hand says **Can't see your hands? Unpause the game first.**
-- **Alpha label:** the Lie down page now says Alpha, on Windows and on the Frame. It's new, and so far only I've tried it.
-- **Purple tab over Steam Link:** streaming from a Frame to the PC, the PC's tab on the dashboard bar showed the Frame's yellow hand. The Frame looks a tab's icon up by the overlay's name, and both copies used the same name. The PC copy has its own now.
+- **Text that fits:** words in the dashboard no longer run into the edge of a button or sit under its hover highlight. While the tests draw every page (several hundred pictures), they record each piece of text and each button and check the gap: at least 7 px to the border, text no smaller than 12 px, nothing squeezed to fit. A build fails if any spot breaks that. The first run flagged over 8,000 spots, and tabs, controller labels and some buttons got wider or taller to clear them.
+- **Wording:** the text in the app now reads like the README. It names the real thing (input, action, binding, driver, preview hand) and says why when something can't be done. "Rewired" is now "Remapped", "jobs" are "actions", the ghost is the "preview hand".
+- **Settings and UI sound:** the gear beside Close opens Settings. On Windows it has a volume slider for a short tick when you tap something in the dashboard. It's off by default. At Off nothing is built or loaded. When it's on, nothing runs between taps, and a tap costs about 8 ms of processor time, counting Windows' own audio service. The tick is a few lines of maths, not a sound file, and plays through Windows' default audio device. The Frame has no UI sound yet, and its Settings page says so.
+- **Button translation:** the bindings page starts from the layout SteamVR itself makes when a game has nothing for the Frame. Two of SteamVR's rules were read wrong: a grip-click rule that SteamVR applies as a move (the old part stops) was treated as a copy, and a game's `application_menu` got renamed to View where SteamVR leaves it as written. Found by comparing with the translation SteamVR wrote on my Frame for Another Fisherman's Tale. Against every translation SteamVR has written on my Frame, it now matches 67 of 67 (0.6.6 got 66).
 
-**Tested on:** the Frame streaming to my Windows 11 PC over Steam Link on SteamVR 2.19, placing hands in Into the Radius 2 from its pause menu, and it worked: Resume with the trigger unpaused the game, then I grabbed, moved and locked in the hand as usual. I also ran the real SteamVR 2.19 with no headset and a pretend controller, with a fake game and a fake copy of UTMTFTM, and both got the trigger press before the grab. On the Frame on its own, I built 0.6.6 on the headset, it passed every test there and it's installed, but I haven't played a game on it with this version yet.
+**Tested on:** the Frame streaming to my Windows 11 PC over Steam Link, with the test build of this version: the pages, the new Settings page and the volume slider at a few levels, and the sound in the headset. On the Frame on its own, the test build was built on the headset, passed every test there and is installed. The translation fix was checked offline against SteamVR's own files from my Frame, not in a game.
 
 **Caveats, up front**
 
-- Until you grab your hand, the game sees your buttons as well, so anything you press then also does what it does in the game.
-- One thing I found while testing: once you've grabbed, UTMTFTM asks SteamVR to keep the buttons from the game, but in the no-headset test the fake game still got the trigger. The fake copy of UTMTFTM isn't set up quite like the real one, so I don't know yet whether the real one does better. If your game reacts when you lock a hand in, please tell me.
-- Lying down hasn't changed since 0.6.5, apart from the label. Not tried with Virtual Desktop, Quest Link or ALVR: those set the headset up before the add-on loads, so the streaming fix can't reach them, and I expect the picture to swing when you lie down there.
-- Still a work in progress: on a Frame on its own with no game running, room view while lying down warps the top of the picture and doesn't show your room. Open room view from inside a game for now.
+- UI sound is Windows only for now, and I've only heard it through Steam Link. Not tried with Virtual Desktop, Quest Link or ALVR, so I don't know yet whether the tick comes out of the headset or the PC's speakers there.
+- The new text is a lot of small changes (about 460 lines of it). If a word or label reads wrong somewhere, please tell me.
 - The Windows version is still a beta. More can go wrong on a PC (streaming apps, lots of headsets), and I've used it less.
-- No other changes.
+- Lying down is still Alpha and hasn't changed apart from the picture's frame.
 
 More in the [README](https://github.com/RxVreality/UTMTFTM#using-it).
 
-**Updating from 0.6.2 or later:** tap **Update** at the bottom of UTMTFTM's page. On Windows it hands `UTMTFTM-Setup-0.6.6.exe` to your web browser: open it when it's downloaded, and SteamVR can stay open. On a Frame it downloads, checks and installs it while you play. Either way 0.6.6 starts the next time SteamVR does. If the Update button doesn't work for you, download the installer below instead. It isn't code-signed yet, so Windows may show a blue warning: click **More info**, then **Run anyway**.
+**Updating from 0.6.2 or later:** tap **Update** at the bottom of UTMTFTM's page. On Windows it hands `UTMTFTM-Setup-0.6.7.exe` to your web browser: open it when it's downloaded, and SteamVR can stay open. On a Frame it downloads, checks and installs it while you play. Either way 0.6.7 starts the next time SteamVR does. If the Update button doesn't work for you, download the installer below instead. It isn't code-signed yet, so Windows may show a blue warning: click **More info**, then **Run anyway**.
 
-**Updating from 0.6.1 or earlier on Windows:** download `UTMTFTM-Setup-0.6.6.exe` below with your web browser and run it, rather than using 0.6.1's own Update button, which does it out of sight.
+**Updating from 0.6.1 or earlier on Windows:** download `UTMTFTM-Setup-0.6.7.exe` below with your web browser and run it, rather than using 0.6.1's own Update button, which does it out of sight.
 
-**Installing it fresh on Windows:** close SteamVR, run `UTMTFTM-Setup-0.6.6.exe` from below, and start SteamVR again. No admin rights needed.
+**Installing it fresh on Windows:** close SteamVR, run `UTMTFTM-Setup-0.6.7.exe` from below, and start SteamVR again. No admin rights needed.
 
 **Installing it fresh on a Frame:** turn on Developer Mode in Steam's System settings, open Konsole from the **+** on the bottom bar, and paste this:
 
