@@ -149,6 +149,38 @@ expect "the program ran and quit cleanly (exit $code)" "[ $code -eq 0 ]"
 expect "every check inside the run passed" "grep -q 'RESULT PASS' '$FAKE_STEAMVR_LOG'"
 expect "the step was saved for the game" "grep -q '\"decaf\" : 3' '$DATA/profiles.json'"
 
+# Every way out, each checked to leave the driver as SteamVR quitting does (close_normal). Then the two Restart
+# buttons, where the old copy starts a new one that waits for it.
+export FAKE_STEAMVR_ONE_COPY="$WORK/dashboard-tab"
+for how in close_normal close_page close_settings close_bar close_old restart_page restart_settings restart_signal; do
+  echo "--- $how"
+  : > "$FAKE_STEAMVR_LOG"
+  rm -f "$DATA/profiles.json" "$FAKE_STEAMVR_ONE_COPY"
+  : > "$DATA/utmtftm.log"
+  mkdir -p "$OUT/$how"
+  FAKE_STEAMVR_SHOTS="$OUT/$how" FAKE_STEAMVR_SCENARIO=$how timeout 60 "$APP/utmtftm" 2>"$OUT/stderr-$how.txt"
+  code=$?
+  want=1
+  case $how in
+    restart_*)
+      want=2  # the old copy's result, then the new one's
+      n=0
+      while [ "$(grep -c '^RESULT' "$FAKE_STEAMVR_LOG")" -lt 2 ] && [ $n -lt 40 ]; do sleep 1; n=$((n + 1)); done
+      n=0
+      while pgrep -f "$APP/utmtftm --restarted" >/dev/null && [ $n -lt 20 ]; do sleep 1; n=$((n + 1)); done
+      ;;
+  esac
+  cat "$FAKE_STEAMVR_LOG"
+  cp "$FAKE_STEAMVR_LOG" "$OUT/$how.log"
+  cp "$DATA/utmtftm.log" "$OUT/utmtftm-$how.log"
+  expect "the program ran and quit cleanly (exit $code)" "[ $code -eq 0 ]"
+  expect "every check inside passed, in $want of $want" "[ \$(grep -c 'RESULT PASS' '$FAKE_STEAMVR_LOG') -eq $want ] && ! grep -q 'RESULT FAIL' '$FAKE_STEAMVR_LOG'"
+  expect "it closed the ordinary way" "[ \$(grep -c 'UTMTFTM closed' '$DATA/utmtftm.log') -eq $want ]"
+  expect "nothing of it is left running, and its tab's gone" "! pgrep -f '$APP/utmtftm' >/dev/null && [ ! -e '$FAKE_STEAMVR_ONE_COPY' ]"
+done
+unset FAKE_STEAMVR_ONE_COPY
+grep -h 'restart:' "$OUT"/utmtftm-restart_*.log
+
 echo "--- no stick drift on the Frame"
 # 16 November: stick drift is Windows only for now. The Frame's TMR sticks don't wear, so its driver leaves them alone.
 expect "the Frame's driver never looked for sticks to fix" "! grep -q 'stick drift' '$DATA/driver.log'"

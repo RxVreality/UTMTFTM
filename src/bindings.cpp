@@ -3127,6 +3127,27 @@ std::string Page::controlName(int hand, const std::string& path) const {
   return i ? i->name : titleCase(path.substr(path.rfind('/') + 1));
 }
 
+bool g_stackAskDraft = false;
+
+std::vector<std::string> Page::sharingButton(const macro::Recorded& m) const {
+  std::vector<std::string> out;
+  if (m.hand < 0 || m.path.empty()) return out;
+  auto it = recorded.find(choiceKey());
+  if (it == recorded.end()) return out;
+  for (size_t i = 0; i < it->second.size(); ++i) {
+    const macro::Recorded& o = it->second[i];
+    if (int(i) == editingAt_) continue;
+    if (o.hand == m.hand && o.path == m.path && o.onTouch == m.onTouch) out.push_back(o.name);
+  }
+  return out;
+}
+
+std::string Page::namesTogether(const std::vector<std::string>& names) {
+  std::string out;
+  for (size_t i = 0; i < names.size(); ++i) out += (i == 0 ? "" : i + 1 == names.size() ? " and " : ", ") + names[i];
+  return out;
+}
+
 std::string Page::playsOn(const macro::Recorded& m) const {
   if (m.hand < 0) return "";
   const Profile* p = lib_.profile(yours_.type);
@@ -3233,6 +3254,12 @@ RecordedModel Page::recordedModel(const std::string& hover, const std::string& d
       row.name = r.name;
       const std::string on = playsOn(r);
       row.plays = on.empty() ? "No button yet" : (r.onTouch ? on : "Press " + on) + " to play" + (r.repeat ? ", repeats while held" : "");
+      // dafaithz81, 0.6.7 (#7): others on the same button go off with it.
+      size_t with = 0;
+      for (const macro::Recorded& o : saved->second)
+        if (&o != &r && r.hand >= 0 && o.hand == r.hand && o.path == r.path && o.onTouch == r.onTouch) ++with;
+      // Short when it shares, so "with 2 others" isn't the part that gets cut.
+      if (with) row.plays = (r.onTouch ? on : "Press " + on) + (r.repeat ? ", repeats" : "") + ", with " + std::to_string(with) + (with == 1 ? " other" : " others");
       row.tiles = tilesFor(macro::played(r), false);
       m.saved.push_back(row);
     }
@@ -3272,6 +3299,15 @@ RecordedModel Page::recordedModel(const std::string& hover, const std::string& d
       if (editing_.onTouch) {
         m.note = "Resting on " + name + " plays this. Pressing it still does what it did.";
         m.noteWarn = false;
+      }
+      // dafaithz81, 0.6.7 (#7): it already plays another, so what it gave up is old news. They go off together.
+      const std::vector<std::string> others = sharingButton(editing_);
+      m.sharing = int(others.size());
+      if (!others.empty()) {
+        const std::string what = (editing_.onTouch ? "Resting on " + name : name) + " already plays " + namesTogether(others);
+        if (others.size() >= kMacrosPerButton) m.note = what + ". Four is the most one button can play.";
+        else m.note = what + (g_stackAskDraft ? std::string(". Play both together, or replace ") + (others.size() == 1 ? "it?" : "them?") : std::string(". They play together, at the same time."));
+        m.noteWarn = others.size() >= kMacrosPerButton;
       }
     }
     if (macro::played(editing_).size() > fhlive::kMaxSteps) {
@@ -3363,11 +3399,16 @@ void Page::recordedClick(const std::string& id) {
     auto it = recorded.find(choiceKey());
     const size_t at = size_t(std::atoi(id.c_str() + 10));
     if (it == recorded.end() || at >= it->second.size()) return;
-    const std::string name = it->second[at].name;
+    const macro::Recorded gone = it->second[at];
     it->second.erase(it->second.begin() + std::ptrdiff_t(at));
+    // dafaithz81, 0.6.7 (#7): the button may still play others.
+    std::vector<std::string> left;
+    for (const macro::Recorded& o : it->second)
+      if (gone.hand >= 0 && o.hand == gone.hand && o.path == gone.path && o.onTouch == gone.onTouch) left.push_back(o.name);
     if (it->second.empty()) recorded.erase(it);
     savePrefs();
-    say("Removed " + name + ". That button is back to its default action.", 1);
+    if (!left.empty()) say("Removed " + gone.name + ". " + playsOn(gone) + " still plays " + namesTogether(left) + ".", 1);
+    else say("Removed " + gone.name + ". That button is back to its default action.", 1);
     return;
   }
   if (id.rfind("macro_tile_", 0) == 0) {
@@ -3404,21 +3445,30 @@ void Page::recordedClick(const std::string& id) {
   if (id == "macro_press_only") { editing_.withTouches = false; return; }
   if (id == "macro_touches") { editing_.withTouches = true; return; }
   if (id == "macro_rename") { recWantsName_ = true; return; }
-  if (id == "macro_save") {
-    if (editing_.hand < 0) { recordedClickGreyed(id); return; }
+  // dafaithz81, 0.6.7 (#7): a button can play up to four macros, all at once. Save adds this one beside any already there;
+  // Replace takes them off first.
+  if (id == "macro_save" || id == "macro_save_replace") {
+    if (editing_.hand < 0) { recordedClickGreyed("macro_save"); return; }
+    const bool replace = id == "macro_save_replace";
+    const std::vector<std::string> others = sharingButton(editing_);
+    if (!replace && others.size() >= kMacrosPerButton) {
+      say(playsOn(editing_) + " already plays four macros. Remove one first, or choose another button.", 2);
+      return;
+    }
     std::vector<macro::Recorded>& list = recorded[choiceKey()];
     macro::Recorded done = editing_;
     if (editingAt_ >= 0 && editingAt_ < int(list.size())) list.erase(list.begin() + editingAt_);
-    // A button can only play one thing.
-    const size_t before = list.size();
-    list.erase(std::remove_if(list.begin(), list.end(), [&](const macro::Recorded& o) { return o.hand == done.hand && o.path == done.path && o.onTouch == done.onTouch; }), list.end());
-    const bool replaced = list.size() != before;
+    editingAt_ = -1;
+    if (replace)
+      list.erase(std::remove_if(list.begin(), list.end(), [&](const macro::Recorded& o) { return o.hand == done.hand && o.path == done.path && o.onTouch == done.onTouch; }), list.end());
     list.push_back(done);
     savePrefs();
     recStep_ = 0;
     recGuided_ = false;
     editing_ = macro::Recorded{};
-    say(done.name + " is on " + playsOn(done) + (replaced ? ", in place of what was there." : ".") + " Works as soon as you close the dashboard.", 1);
+    std::string where = ".";
+    if (!others.empty()) where = replace ? ", in place of " + namesTogether(others) + "." : ", together with " + namesTogether(others) + ". They play at the same time.";
+    say(done.name + " is on " + playsOn(done) + where + " Works as soon as you close the dashboard.", 1);
     return;
   }
 }
@@ -4133,10 +4183,17 @@ void Page::guideComboModel(GuideModel& m) {
     case 14: {
       m.title = "Save this macro?";
       const std::string job = jobOn(gmButton_);
-      if (!job.empty()) {
+      const std::vector<std::string> others = sharingButton(editing_);  // dafaithz81, 0.6.7 (#7)
+      if (others.size() >= kMacrosPerButton) {
+        m.sub = who + " already plays " + namesTogether(others) + ". Four is the most one button can play.";
+        m.subWarn = true;
+      } else if (!others.empty()) {
+        m.sub = who + " already plays " + namesTogether(others) + (g_stackAskDraft ? std::string(". Play both together, or replace ") + (others.size() == 1 ? "it?" : "them?") : std::string(". This one plays together with it."));
+      } else if (!job.empty()) {
         m.sub = who + " plays it, and stops being " + job + ".";
         m.subWarn = true;
       } else m.sub = who + " plays it.";
+      if (!m.sub.empty()) m.sub[0] = char(std::toupper((unsigned char)m.sub[0]));  // "right Bumper" starts the sentence
       m.step = "Step 3 of 3";
       const std::vector<macro::Step> shown = macro::shown(editing_.steps, editing_.withTouches);
       const std::vector<macro::Tile> tl = macro::tilesOf(shown);
@@ -4160,8 +4217,11 @@ void Page::guideComboModel(GuideModel& m) {
         for (int k : it->second) g.badge += (g.badge.empty() ? "" : " ") + std::to_string(k);
         g.look = control == playingOn ? GuideLook::Held : GuideLook::Changed;
       });
+      if (g_stackAskDraft && !others.empty()) {
+        m.buttons.push_back({"guide_macro_keep", "Play both", true, others.size() < kMacrosPerButton});
+        m.buttons.push_back({"guide_macro_replace", "Replace"});
+      } else m.buttons.push_back({"guide_macro_keep", "Keep", true, others.size() < kMacrosPerButton});
       m.buttons.push_back({"guide_macro_again", "Do it again"});
-      m.buttons.push_back({"guide_macro_keep", "Keep", true});
       return;
     }
     default: {  // 15: done
@@ -4314,13 +4374,19 @@ void Page::guideComboClick(const std::string& id) {
     recForGuide_ = true;
     return;
   }
-  if (id == "guide_macro_keep") {
+  if (id == "guide_macro_keep" || id == "guide_macro_replace") {
     if (editing_.hand < 0 || editing_.steps.empty()) return;
+    const bool replace = id == "guide_macro_replace";
+    std::vector<std::string> names = sharingButton(editing_);  // dafaithz81, 0.6.7 (#7): they all go off together
+    if (!replace && names.size() >= kMacrosPerButton) return;
     guideRemember();
-    const std::string name = editing_.name;
-    recordedClick("macro_save");
+    if (replace) names.clear();
+    names.push_back(editing_.name);
+    recordedClick(replace ? "macro_save_replace" : "macro_save");
     status.clear();  // the done page says it
-    gcDoneTitle_ = "Done. " + handedName(*mine, gmButton_, true) + " plays " + name + ".";
+    std::string who = handedName(*mine, gmButton_, true);
+    if (!who.empty()) who[0] = char(std::toupper(static_cast<unsigned char>(who[0])));  // "Right Bumper" starts a sentence here
+    gcDoneTitle_ = "Done. " + who + " plays " + namesTogether(names) + (names.size() > 1 ? ", together." : ".");
     gcStep_ = 15;
     return;
   }

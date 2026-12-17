@@ -1602,6 +1602,91 @@ int main() {
     runFor(10);
     table.macro[0].onTouch = 0;
 
+    // dafaithz81, 0.6.7 (#7): more than one macro on one button, all going off together. The driver keeps each macro to itself,
+    // so two on right B both start on one press, and a button both of them press stays down until the last one lets it go.
+    memset(&table, 0, sizeof table);
+    table.macros = 2;
+    {
+      fhlive::WireMacro& m = table.macro[0];
+      m.hand = 1;
+      snprintf(m.path, sizeof m.path, "/input/b");
+      m.count = 4;
+      step(m.steps[0], 1, "/input/a", fhlive::StepPress, 0);
+      step(m.steps[1], 0, "/input/a", fhlive::StepPress, 20);
+      step(m.steps[2], 0, "/input/a", fhlive::StepRelease, 20);
+      step(m.steps[3], 1, "/input/a", fhlive::StepRelease, 150);
+    }
+    {
+      fhlive::WireMacro& m = table.macro[1];
+      m.hand = 1;
+      snprintf(m.path, sizeof m.path, "/input/b");
+      m.count = 4;
+      step(m.steps[0], 1, "/input/trigger", fhlive::StepPress, 0);
+      step(m.steps[1], 1, "/input/a", fhlive::StepPress, 10);
+      step(m.steps[2], 1, "/input/a", fhlive::StepRelease, 40);
+      step(m.steps[3], 1, "/input/trigger", fhlive::StepRelease, 20);
+    }
+    setTable(table);
+    tick();
+    clearHeard();
+    const uint64_t stackBefore = in.macrosPlayed.load();
+    inputApi->UpdateBooleanComponent(H["R/input/b/click"], true, 0);
+    tick();
+    CHECK(in.macrosPlayed.load() == stackBefore + 2, "dafaithz81, 0.6.7 (#7): one press of B starts both macros on it");
+    CHECK(said("R/input/a/click", 1.f) && said("R/input/trigger/click", 1.f), "dafaithz81, 0.6.7 (#7): both first steps go out on the same frame");
+    runFor(110);
+    CHECK(lastSaid("R/input/a/click") == 1.f, "dafaithz81, 0.6.7 (#7): A stays down while the first macro still holds it, though the second let it go");
+    runFor(250);
+    CHECK(lastSaid("R/input/a/click") == 0.f && lastSaid("R/input/trigger/click") == 0.f && lastSaid("R/input/trigger/value") == 0.f && lastSaid("R/input/a/touch") == 0.f,
+          "dafaithz81, 0.6.7 (#7): each one finishes on its own timing, and nothing is left held");
+    CHECK(!said("R/input/b/click", 1.f), "dafaithz81, 0.6.7 (#7): the game never sees B");
+    inputApi->UpdateBooleanComponent(H["R/input/b/click"], false, 0);
+    runFor(20);
+    // What the reporter does today: one macro on resting on B, another on pressing it. Both still go off, each from its own part.
+    table.macro[0].onTouch = 1;
+    setTable(table);
+    tick();
+    clearHeard();
+    const uint64_t touchPressBefore = in.macrosPlayed.load();
+    inputApi->UpdateBooleanComponent(H["R/input/b/touch"], true, 0);
+    runFor(15);
+    CHECK(in.macrosPlayed.load() == touchPressBefore + 1, "dafaithz81, 0.6.7 (#7): resting on B plays the touch macro alone");
+    inputApi->UpdateBooleanComponent(H["R/input/b/click"], true, 0);
+    runFor(15);
+    CHECK(in.macrosPlayed.load() == touchPressBefore + 2, "dafaithz81, 0.6.7 (#7): pressing B then plays the press macro too");
+    runFor(300);
+    inputApi->UpdateBooleanComponent(H["R/input/b/click"], false, 0);
+    inputApi->UpdateBooleanComponent(H["R/input/b/touch"], false, 0);
+    runFor(20);
+    CHECK(lastSaid("R/input/a/click") == 0.f && lastSaid("R/input/trigger/click") == 0.f, "dafaithz81, 0.6.7 (#7): and nothing is left held after both");
+
+    // Four on one button, the most the app saves. One press starts all four on the same frame.
+    memset(&table, 0, sizeof table);
+    table.macros = 4;
+    {
+      const char* what[4] = {"/input/a", "/input/trigger", "/input/a", "/input/trigger"};
+      for (int i = 0; i < 4; ++i) {
+        fhlive::WireMacro& m = table.macro[i];
+        m.hand = 1;
+        snprintf(m.path, sizeof m.path, "/input/b");
+        m.count = 2;
+        step(m.steps[0], 1, what[i], fhlive::StepPress, 0);
+        step(m.steps[1], 1, what[i], fhlive::StepRelease, 30 + 20 * i);
+      }
+    }
+    setTable(table);
+    tick();
+    clearHeard();
+    const uint64_t fourBefore = in.macrosPlayed.load();
+    inputApi->UpdateBooleanComponent(H["R/input/b/click"], true, 0);
+    tick();
+    CHECK(in.macrosPlayed.load() == fourBefore + 4, "one press of B starts all four macros on it");
+    runFor(300);
+    inputApi->UpdateBooleanComponent(H["R/input/b/click"], false, 0);
+    runFor(20);
+    CHECK(lastSaid("R/input/a/click") == 0.f && lastSaid("R/input/trigger/click") == 0.f && !said("R/input/b/click", 1.f),
+          "all four finish, nothing is left held, and the game never sees B");
+
     // A stick pushed, and let go back to where your thumb really is.
     memset(&table, 0, sizeof table);
     table.macros = 1;

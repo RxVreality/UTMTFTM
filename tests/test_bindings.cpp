@@ -1028,9 +1028,87 @@ static void testRecorded(const std::string& work, const std::string& out) {
   page.recordedTick(24100, 25300);
   page.recordedReport(rawOf(25600, 1, "/input/b/click", 1));
   page.recordedReport(rawOf(25700, 1, "/input/b/click", 0));
+  // dafaithz81, 0.6.7 (#7): a button can play more than one macro, all at once. One recorded onto a button that already plays
+  // one says so before it's saved, then goes beside it.
+  page.status.clear();  // the last Save's line has had its few seconds by the time anyone gets here
+  m = page.recordedModel("", "");
+  check(m.sharing == 1 && m.note.find("already plays Prone and fire") != std::string::npos && !m.noteWarn, "dafaithz81, 0.6.7 (#7): it says B already plays one: " + m.note);
+  shotRecorded(m, out + "/recorded_stack_review_a.png");
+  g_stackAskDraft = true;
+  setRecordedAskDraft(true);
+  m = page.recordedModel("", "");
+  check(m.note.find("Play both together, or replace it?") != std::string::npos, "draft B asks: " + m.note);
+  shotRecorded(m, out + "/recorded_stack_review_b.png");
+  g_stackAskDraft = false;
+  setRecordedAskDraft(false);
   page.recordedClick("macro_save");
   m = page.recordedModel("", "");
-  check(m.saved.size() == 1 && m.status.find("in place of") != std::string::npos, "the same button replaces what was on it: " + m.status);
+  check(m.saved.size() == 2 && m.status.find("together with Prone and fire") != std::string::npos, "dafaithz81, 0.6.7 (#7): saved beside it: " + m.status);
+  check(m.saved.size() == 2 && m.saved[0].plays.find("with 1 other") != std::string::npos && m.saved[1].plays.find("with 1 other") != std::string::npos,
+        "dafaithz81, 0.6.7 (#7): both rows say B plays another too: " + (m.saved.size() == 2 ? m.saved[0].plays + " / " + m.saved[1].plays : ""));
+  shotRecorded(m, out + "/recorded_stack_saved.png");
+  page.fillInputTable(t);
+  check(t.macros == 2 && t.macro[0].hand == 1 && t.macro[1].hand == 1 && std::string(t.macro[0].path) == "/input/b" && std::string(t.macro[1].path) == "/input/b",
+        "dafaithz81, 0.6.7 (#7): the driver gets both, on B");
+  // Removing one leaves the other on B, and says so.
+  {
+    const auto keep = page.recorded["steam.app.777|frame_controller"];
+    page.recordedClick("macro_del_1");
+    m = page.recordedModel("", "");
+    check(m.saved.size() == 1 && m.status.find("still plays Prone and fire") != std::string::npos && m.saved[0].plays.find("other") == std::string::npos,
+          "dafaithz81, 0.6.7 (#7): removing one says B still plays the other: " + m.status);
+    page.recorded["steam.app.777|frame_controller"] = keep;
+  }
+  // A third and a fourth fit. A fifth doesn't, and says so before and after Save.
+  const auto stickOnB = [&](uint32_t t0, float y) {
+    page.recordedClick("macro_record");
+    page.recordedTick(t0, t0);
+    page.recordedTick(t0 + 3000, t0);
+    page.recordedReport(rawOf(t0 + 3100, 0, "/input/thumbstick/y", y));
+    page.recordedReport(rawOf(t0 + 3200, 0, "/input/thumbstick/y", 0.f));
+    page.recordedTick(t0 + 4000, t0 + 5300);
+    page.recordedClick("macro_pick");
+    page.recordedTick(t0 + 4100, t0 + 5300);
+    page.recordedReport(rawOf(t0 + 5600, 1, "/input/b/click", 1));
+    page.recordedReport(rawOf(t0 + 5700, 1, "/input/b/click", 0));
+  };
+  stickOnB(26000, -0.9f);
+  m = page.recordedModel("", "");
+  check(m.sharing == 2 && m.note.find(" and ") != std::string::npos, "two already there, by name: " + m.note);
+  page.recordedClick("macro_save");
+  check(page.recordedModel("", "").saved.size() == 3, "dafaithz81, 0.6.7 (#7): a third on B fits");
+  stickOnB(32000, 0.9f);
+  page.recordedClick("macro_save");
+  m = page.recordedModel("", "");
+  check(m.saved.size() == 4, "a fourth on B fits");
+  for (const auto& r : m.saved)
+    check(r.plays.find("with 3 others") != std::string::npos, "each row says it plays with the other three: " + r.plays);
+  page.status.clear();
+  shotRecorded(page.recordedModel("", ""), out + "/recorded_stack_four.png");  // the row text stops before the steps
+  {
+    // A long row ("PRESS RIGHT BUMPER TO PLAY, WITH 2 OTHE") once ran under a second row of steps.
+    // The fake controller's B is a short name, so a row is given a long one here, and old long wording, and 16 steps.
+    RecordedModel big = page.recordedModel("", "");
+    for (auto& r : big.saved) {
+      r.plays = &r == &big.saved[1] ? "Press Right Bumper, with 3 others" : "Press Right Bumper to play, repeats while held, with 3 others";
+      while (r.tiles.size() < 20) r.tiles.push_back(r.tiles.empty() ? RecordedTile{} : r.tiles.back());
+    }
+    shotRecorded(big, out + "/recorded_stack_long.png");  // the fit check fails it if the words run into a step
+  }
+  stickOnB(38000, -0.5f);
+  page.status.clear();
+  m = page.recordedModel("", "");
+  check(m.sharing == 4 && m.noteWarn && m.note.find("Four is the most") != std::string::npos, "a fifth is warned about in red: " + m.note);
+  shotRecorded(m, out + "/recorded_stack_full.png");
+  page.recordedClick("macro_save");
+  m = page.recordedModel("", "");
+  check(m.step == 3 && m.saved.size() == 4 && m.statusWarn && m.status.find("four") != std::string::npos, "and Save refuses it: " + m.status);
+  // Replace takes every one off that button first.
+  page.recordedClick("macro_save_replace");
+  m = page.recordedModel("", "");
+  check(m.saved.size() == 1 && m.status.find("in place of") != std::string::npos && m.saved[0].plays.find("other") == std::string::npos, "Replace leaves only the new one: " + m.status);
+  page.fillInputTable(t);
+  check(t.macros == 1, "and the driver gets only that one");
 
   // Recording with nothing pressed doesn't leave you stuck, and neither does choosing a button.
   page.recordedClick("macro_record");
@@ -2800,6 +2878,52 @@ static void testGuide(const std::string& work, const std::string& out) {
   shotGuide(m, out + "/guide_macro_4.png");
   page.guideClick(DashPage::Combos, "guide_combo_undo");
   check(page.recorded["steam.app.777|frame_controller"].empty(), "and Undo takes it away too");
+
+  // dafaithz81, 0.6.7 (#7): a second macro on the same button, by the walkthrough.
+  {
+    const std::string key = "steam.app.777|frame_controller";
+    const auto take = [&](uint32_t t0, const char* path) {
+      page.guideClick(DashPage::Combos, "guide_combo_macro");
+      page.guideClick(DashPage::Combos, "g:right/input/bumper");
+      page.guideClick(DashPage::Combos, "guide_macro_start");
+      page.recordedTick(t0 + 1000, t0);
+      page.recordedTick(t0 + 4000, t0);
+      page.recordedReport(rawOf(t0 + 5000, 1, path, 1));
+      page.recordedReport(rawOf(t0 + 5100, 1, path, 0));
+      page.recordedTick(t0 + 9000, t0 + 9000);
+      page.guideModel(DashPage::Combos, "", "", 0);  // drawing the page is what takes the take in, as it does live
+    };
+    take(20000, "/input/a/click");
+    page.guideClick(DashPage::Combos, "guide_macro_keep");
+    check(page.recorded[key].size() == 1, "one on the bumper");
+    page.guideClick(DashPage::Combos, "guide_combo_again");
+    take(40000, "/input/trigger/click");
+    m = page.guideModel(DashPage::Combos, "", "", 0.3);
+    check(m.title == "Save this macro?" && m.sub.find("already plays A") != std::string::npos && !m.subWarn, "dafaithz81, 0.6.7 (#7): the walkthrough says the bumper already plays one: " + m.sub);
+    shotGuide(m, out + "/guide_macro_stack_a.png");
+    g_stackAskDraft = true;
+    m = page.guideModel(DashPage::Combos, "", "", 0.3);
+    check(!m.buttons.empty() && m.buttons[0].text == "Play both" && m.buttons.size() > 1 && m.buttons[1].id == "guide_macro_replace", "draft B: Play both and Replace");
+    shotGuide(m, out + "/guide_macro_stack_b.png");
+    g_stackAskDraft = false;
+    page.guideClick(DashPage::Combos, "guide_macro_keep");
+    m = page.guideModel(DashPage::Combos, "", "", 0);
+    check(page.recorded[key].size() == 2 && m.title.find("together") != std::string::npos, "dafaithz81, 0.6.7 (#7): kept both: " + m.title);
+    check(m.title.rfind("Done. Right ", 0) == 0, "the done title starts its sentence with a capital: " + m.title);
+    shotGuide(m, out + "/guide_macro_stack_done.png");
+    static fhlive::InputTable both;
+    page.fillInputTable(both);
+    check(both.macros == 2 && std::string(both.macro[0].path) == "/input/bumper" && std::string(both.macro[1].path) == "/input/bumper", "dafaithz81, 0.6.7 (#7): the driver gets both, on the bumper");
+    page.guideClick(DashPage::Combos, "guide_combo_undo");
+    check(page.recorded[key].size() == 1, "Undo takes back only the second");
+    page.guideClick(DashPage::Combos, "guide_combo_again");
+    take(60000, "/input/b/click");
+    page.guideClick(DashPage::Combos, "guide_macro_replace");
+    m = page.guideModel(DashPage::Combos, "", "", 0);
+    check(page.recorded[key].size() == 1 && page.recorded[key][0].name == "B" && m.title.find("together") == std::string::npos, "Replace leaves only the new one: " + m.title);
+    page.recorded.erase(key);
+    page.guideClick(DashPage::Combos, "guide_combo_again");
+  }
 
   // MMeNDtal, 0.6.0: after a walkthrough macro, one recorded on the Macros page came back to Combos (New combo) instead of
   // the Macros page, where its button gets chosen.

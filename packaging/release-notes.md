@@ -1,28 +1,28 @@
-Reworded app text that fits its buttons, a Settings page with optional UI sound on Windows, and a fix to the bindings page's starting layout for the Frame. Worth updating if labels ran into button edges for you, or you'd like a click when you tap.
+Close and Restart buttons, and up to four macros on one button. Worth updating if you'd like to restart UTMTFTM without restarting SteamVR, or want more than one macro on a button.
 
 **How it works**
 
-- **Text that fits:** words in the dashboard no longer run into the edge of a button or sit under its hover highlight. While the tests draw every page (several hundred pictures), they record each piece of text and each button and check the gap: at least 7 px to the border, text no smaller than 12 px, nothing squeezed to fit. A build fails if any spot breaks that. The first run flagged over 8,000 spots, and tabs, controller labels and some buttons got wider or taller to clear them.
-- **Wording:** the text in the app now reads like the README. "Rewired" is now "Remapped", "jobs" are "actions", the ghost is the "preview hand", and when something can't be done the page says why.
-- **Settings and UI sound:** the gear beside Close opens Settings. On Windows it has a volume slider for a short tick when you tap something in the dashboard. It's off by default. At Off nothing is built or loaded. When it's on, nothing runs between taps, and a tap costs about 8 ms of processor time, counting Windows' own audio service. The tick is a few lines of maths, not a sound file, and plays through Windows' default audio device. The Frame has no UI sound yet, and its Settings page says so.
-- **Button translation:** the bindings page starts from the layout SteamVR itself makes when a game has nothing for the Frame. Two of SteamVR's rules were read wrong: a grip-click rule that SteamVR applies as a move (the old part stops) was treated as a copy, and a game's `application_menu` got renamed to View where SteamVR leaves it as written. Found by comparing with the translation SteamVR wrote on my Frame for Another Fisherman's Tale. It now matches SteamVR's in every game I've checked (67 of 67 on my Frame, 0.6.6 got 66), but I haven't played a game on the fixed layout yet.
+- **Close and Restart:** **Close** in the header asks first, on its own page: what stops while it's closed, how to open it again, and **Restart** beside it. Restart is on the Settings page too. Close shuts it down the way SteamVR does when it quits. Hand offsets stay applied in the next game, and macros, live button changes and lying down stop. Restart starts a new copy that waits for the old one to end, so you don't get two. The page also asks SteamVR for its own close button on the bar underneath, which SteamVR 2.1 and later can show. An older SteamVR refuses it, and then there's only the Close in the header.
+- **Four macros on one button:** the add-on could already play several macros on one button. The app was replacing the old macro when you saved a new one. Now Save puts it beside the others, the page says what the button already plays before you save, and a fifth is refused with the reason. One press starts all of them on the same frame, and a button that two of them hold stays down until the last one lets go. Thanks to [dafaithz81](https://github.com/dafaithz81) for asking ([#7](https://github.com/RxVreality/UTMTFTM/issues/7)).
+- **Text no longer runs under boxes:** lines that can grow (button names, "with 3 others") now have a width and get cut short with "...". The tests now fail a build if any text is cut by a box, or if buttons or words overlap. The header's Close button no longer changes size, which is what pushed the gear onto the Lie down tab, and the R and L in the macros list's step tiles no longer sit on the button names.
 
-**Tested on:** the Frame streaming to my Windows 11 PC over Steam Link, with the test build of this version: I went through the reworded pages in the headset, used the volume slider at a few levels and heard the tick in the headset. On the Frame on its own, the test build was built on the headset, passed every test there and is installed. The translation fix was checked offline against SteamVR's own files from my Frame, not in a game.
+**Tested on:** the Frame on its own, with the test build of this version: I closed and restarted it in the headset, from the app and from SteamVR's close button. With nobody wearing the Frame, a script restarted it twice, closed it, and opened it again from the **+** menu, and it didn't close when the dashboard was opened and shut. I've played three macros on one button in Titan Isles on my Frame. On my Windows 11 PC, Close and Restart were checked against the real SteamVR with its test headset, not a real one: SteamVR took the close-button request, both restarts were back in about 0.6 s with one copy running, and after Close it didn't come back.
 
 **Caveats, up front**
 
-- UI sound is Windows only for now, and I've only heard it through Steam Link. Not tried with Virtual Desktop, Quest Link or ALVR, so I don't know yet whether the tick comes out of the headset or the PC's speakers there.
-- Almost every label changed. If one reads wrong somewhere, please tell me.
-- The Windows version is still a beta. More can go wrong on a PC (streaming apps, lots of headsets), and I've used it less.
-- Lying down is still Alpha and hasn't changed apart from the picture's frame.
+- On Windows I haven't used Close and Restart in a headset yet, only with SteamVR's test headset. Streaming from a Frame over Steam Link, I don't know yet whether the Frame's dashboard shows SteamVR's close button under the PC's tab. UTMTFTM's own Close button is in the header either way.
+- On Windows the only way to open it again after Close is restarting SteamVR. If you just want it fresh, use Restart.
+- After Close, the add-on keeps using the offsets it had until SteamVR restarts, even in a different game. The Close page says so.
+- I've used three macros on one button in a game, not four yet. Four uses the same code, and the tests play four from one press.
+- The Windows version is still a beta. Lying down is still Alpha.
 
 More in the [README](https://github.com/RxVreality/UTMTFTM#using-it).
 
-**Updating from 0.6.2 or later:** tap **Update** at the bottom of UTMTFTM's page. On Windows it hands `UTMTFTM-Setup-0.6.7.exe` to your web browser: open it when it's downloaded, and SteamVR can stay open. On a Frame it downloads, checks and installs it while you play. Either way 0.6.7 starts the next time SteamVR does. If the Update button doesn't work for you, download the installer below instead. It isn't code-signed yet, so Windows may show a blue warning: click **More info**, then **Run anyway**.
+**Updating from 0.6.2 or later:** tap **Update** at the bottom of UTMTFTM's page. On Windows it hands `UTMTFTM-Setup-0.6.8.exe` to your web browser: open it when it's downloaded, and SteamVR can stay open. On a Frame it downloads, checks and installs it while you play. Either way 0.6.8 starts the next time SteamVR does. If the Update button doesn't work for you, download the installer below instead. It isn't code-signed yet, so Windows may show a blue warning: click **More info**, then **Run anyway**.
 
-**Updating from 0.6.1 or earlier on Windows:** download `UTMTFTM-Setup-0.6.7.exe` below with your web browser and run it, rather than using 0.6.1's own Update button, which does it out of sight.
+**Updating from 0.6.1 or earlier on Windows:** download `UTMTFTM-Setup-0.6.8.exe` below with your web browser and run it, rather than using 0.6.1's own Update button, which does it out of sight.
 
-**Installing it fresh on Windows:** close SteamVR, run `UTMTFTM-Setup-0.6.7.exe` from below, and start SteamVR again. No admin rights needed.
+**Installing it fresh on Windows:** close SteamVR, run `UTMTFTM-Setup-0.6.8.exe` from below, and start SteamVR again. No admin rights needed.
 
 **Installing it fresh on a Frame:** turn on Developer Mode in Steam's System settings, open Konsole from the **+** on the bottom bar, and paste this:
 

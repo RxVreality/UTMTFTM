@@ -70,7 +70,6 @@ struct DashModel {
   bool statusWarn = false;
   bool statusGood = false;    // a confirmation (green check) rather than plain info
   bool armed = false;         // waiting for the dashboard to close
-  bool confirmClose = false;  // "tap again to close"
   bool fine = false;          // fine adjust: arrows either side of each number
   bool fineBig = false;       // and they go 1 cm and 5 degrees a tap, rather than 1 mm and 1 degree
   std::string hint;           // what's under the laser would do, when it isn't obvious
@@ -80,7 +79,7 @@ struct DashModel {
 };
 
 // The pages share the dashboard panel. This says which one's showing.
-enum class DashPage { Hands, Bindings, Combos, Recorded, Decaf, Update, Drift, Lie, Settings };
+enum class DashPage { Hands, Bindings, Combos, Recorded, Decaf, Update, Drift, Lie, Settings, Quit };
 
 // The Windows version is a beta, the Frame's isn't: the Windows build is still a work in progress next to the native
 // ARM64 Linux one that goes on the Steam Frame. Every page's header then has a BETA tag after the
@@ -99,7 +98,6 @@ std::string updateNoteKey();              // goes in each page's redraw key
 struct UpdateModel {
   std::string game;
   LiveState live = LiveState::NoGame;
-  bool confirmClose = false;
   std::string current, latest;  // "0.6.1", "0.6.2"
   std::string summary;          // the release notes' first paragraph
   bool needed = false;          // the release says this version may not work properly any more
@@ -116,11 +114,11 @@ struct UpdateModel {
 std::string updateKey(const UpdateModel& m);
 void drawUpdate(Canvas& cv, const UpdateModel& m, std::vector<Button>& buttons);
 
-// Settings: what applies everywhere, behind the gear in the header. For now the UI volume (off by default).
+// Settings: what applies everywhere, behind the gear in the header: the UI volume (off by default), and
+// Restart and Close for UTMTFTM itself.
 struct SettingsModel {
   std::string game;
   LiveState live = LiveState::NoGame;
-  bool confirmClose = false;
   int uiVolume = 0;  // 0 Off to 100 percent
   std::string status;
   bool statusGood = false;
@@ -128,6 +126,19 @@ struct SettingsModel {
 };
 std::string settingsKey(const SettingsModel& m);
 void drawSettings(Canvas& cv, const SettingsModel& m, std::vector<Button>& buttons);
+
+// Close asks here once, from any page's header or from Settings, with Restart beside it. It says what stops while it's
+// closed and how to open it again. It used to be the header's own button growing into "Tap again to close", which pushed
+// the gear on top of the Lie down tab.
+struct QuitModel {
+  std::string game;
+  LiveState live = LiveState::NoGame;
+  bool frame = false;  // the Steam Frame's own copy: it's in the dashboard's + menu there. On Windows it isn't
+  std::string status;  // a restart that couldn't start, in words
+  std::string hover, down;
+};
+std::string quitKey(const QuitModel& m);
+void drawQuit(Canvas& cv, const QuitModel& m, std::vector<Button>& buttons);
 
 // A fine adjust arrow: "nudge_<hand>_<axis>_<p or m>". axis as in nudged(), in placement.h.
 bool parseNudge(const std::string& id, int& hand, int& axis, int& dir);
@@ -217,7 +228,6 @@ struct BindModel {
   std::set<std::string> lit;    // rows lit up because the laser is on them or their match
   std::string status;
   bool statusWarn = false, statusGood = false;
-  bool confirmClose = false;
   std::string hover, down;
 };
 std::string bindKey(const BindModel& m);
@@ -248,7 +258,6 @@ struct ComboModel {
   int pageNo = 0, pages = 1;
   std::string status;
   bool statusWarn = false, statusGood = false;
-  bool confirmClose = false;
   std::string hover, down;
 };
 std::string comboKey(const ComboModel& m);
@@ -290,15 +299,16 @@ struct RecordedModel {
   std::string plays;     // "Right B", empty until there is one
   std::string note;      // what it takes over from
   bool noteWarn = false; // and that's a warning, so it's red
+  int sharing = 0;       // dafaithz81, 0.6.7 (#7): other macros already on that button, which this one would play alongside
   bool onTouch = false, repeat = false, asRecorded = false, withTouches = false, hasBareTouches = false;
   int touches = 0;       // the Capacitive touches row: 0 not there, 1 none in this take, 2 a choice, 3 it's only touches
   std::string status;
   bool statusWarn = false, statusGood = false;
-  bool confirmClose = false;
   std::string hover, down;
 };
 std::string recordedKey(const RecordedModel& m);
 void drawRecorded(Canvas& cv, const RecordedModel& m, std::vector<Button>& buttons);
+void setRecordedAskDraft(bool on);  // the unused layout (bindings.h, g_stackAskDraft): Play both and Replace in place of Save
 
 // ---------------------------------------------------------------- Decaffeinate page
 // Smoothing the shake out of a held-still hand (decaf.h): four steps, and how much each hand shakes, live.
@@ -325,7 +335,6 @@ struct DecafModel {
   bool sticksSwitch = false; // the Hands / Sticks switch to the stick drift page. Not on a Frame, whose sticks don't drift
   std::string status;
   bool statusWarn = false, statusGood = false;
-  bool confirmClose = false;
   std::string hover, down;
 };
 std::string decafKey(const DecafModel& m);
@@ -348,7 +357,6 @@ struct LieModel {
   bool frame = false;       // the Steam Frame's own copy: "hold the Steam button" is what recenters there
   std::string status;
   bool statusWarn = false, statusGood = false;
-  bool confirmClose = false;
   std::string hover, down;
 };
 std::string lieKey(const LieModel& m);
@@ -391,7 +399,6 @@ struct DriftModel {
   DriftStick sticks[2];
   std::string status;
   bool statusWarn = false, statusGood = false;
-  bool confirmClose = false;
   std::string hover, down;
 };
 std::string driftKey(const DriftModel& m);
@@ -435,7 +442,6 @@ struct GuideModel {
   bool advanced = true;              // the way to the full page
   std::string status;
   bool statusWarn = false, statusGood = false;
-  bool confirmClose = false;
   std::string hover, down;
 };
 std::string guideKey(const GuideModel& m);

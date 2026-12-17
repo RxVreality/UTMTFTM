@@ -4,7 +4,8 @@
 # playing and cuts this script as soon as the check program ends. That's expected, and the other jobs wait about a minute for it.
 # -Gate, or UTMTFTM_HEAVY_GATE, is an optional script that queues heavy jobs on a busy PC. Without one it just runs.
 # -Check picks the program: real_hook_check (the button hook, the default), real_upload_check (overlay pictures with a busy graphics
-# card), real_lie_check (lying-down mode's turned play space) or real_input_check (who gets the trigger while a hand's being placed).
+# card), real_lie_check (lying-down mode's turned play space), real_input_check (who gets the trigger while a hand's being placed)
+# or real_close_check (Restart twice and Close, on the real program SteamVR starts from dist).
 param([string]$Root = (Resolve-Path "$PSScriptRoot\..\..").Path, [string]$Gate = $env:UTMTFTM_HEAVY_GATE, [string]$Check = 'real_hook_check')
 $ErrorActionPreference = 'Continue'
 $useGate = $Gate -and (Test-Path $Gate)
@@ -65,10 +66,24 @@ if ($Check -eq 'real_input_check') {
     CommandLine = "`"$Root\dist\real_steamvr\real_input_overlay.exe`" overlay"; CurrentDirectory = "$Root\dist\real_steamvr"; ProcessStartupInformation = $si }
   "pretend UTMTFTM started apart, pid $($ov.ProcessId), code $($ov.ReturnValue)" | Add-Content $out
 }
-$proc = Start-Process -FilePath "$Root\dist\real_steamvr\$Check.exe" -RedirectStandardOutput "$rt\check_out.txt" -RedirectStandardError "$rt\check_err.txt" -PassThru -WindowStyle Hidden
+if ($Check -eq 'real_close_check') {
+  # SteamVR starts the real UTMTFTM here, as its child. Started from this script, that would be in the gate holder's family, and the
+  # guard cuts the family the moment the test SteamVR comes up (see above). Started through Windows, none of it is. It writes its
+  # own results file, since this way can't catch what it prints.
+  Remove-Item "$rt\check_out.txt" -Force -ErrorAction SilentlyContinue
+  $envBlock = @(Get-ChildItem env: | ForEach-Object { "$($_.Name)=$($_.Value)" })
+  $si = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ EnvironmentVariables = [string[]]$envBlock; ShowWindow = [uint16]0 }
+  $cc = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
+    CommandLine = "`"$Root\dist\real_steamvr\real_close_check.exe`" `"$rt\check_out.txt`""; CurrentDirectory = "$Root\dist\real_steamvr"; ProcessStartupInformation = $si }
+  "the check started apart, pid $($cc.ProcessId), code $($cc.ReturnValue)" | Add-Content $out
+  $checkPid = $cc.ProcessId
+} else {
+  $proc = Start-Process -FilePath "$Root\dist\real_steamvr\$Check.exe" -RedirectStandardOutput "$rt\check_out.txt" -RedirectStandardError "$rt\check_err.txt" -PassThru -WindowStyle Hidden
+  $checkPid = $proc.Id
+}
 
 # Started apart from this script, so it isn't cut along with it.
-$cmd = "powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSScriptRoot\after.ps1`" -CheckPid $($proc.Id) -Owner $owner -Rt `"$rt`" -Gate `"$Gate`" -Started `"$started`""
+$cmd = "powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSScriptRoot\after.ps1`" -CheckPid $checkPid -Owner $owner -Rt `"$rt`" -Gate `"$Gate`" -Started `"$started`""
 Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmd } | Out-Null
 
 for ($i = 0; $i -lt 300; $i++) {

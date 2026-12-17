@@ -20,6 +20,17 @@ std::vector<std::string> configDirs();  // SteamVR's config folders, the ones in
 
 void sleepMs(int ms);        // accurate to about a millisecond below 50 ms, without changing the system timer
 uint32_t currentPid();
+// Restart (main.cpp): starts another copy of this program, on its own, with these arguments. False if it couldn't.
+bool startCopy(const std::string& program, const std::vector<std::string>& args);
+// Waits for that process to be gone. True if it is, false if it's still there when the time's up.
+bool waitGone(uint32_t pid, int ms);
+// Restart or Close asked for from outside, the way a tap on the buttons would, so both can be tried with nobody wearing a headset.
+// On the Frame that's SIGUSR1 and SIGTERM (main.cpp). Windows has no signals from outside, so there it's two named events,
+// Local\UTMTFTM.restart.<process id> and Local\UTMTFTM.close.<process id>, made by listenOutside() (tests/real_steamvr/
+// real_close_check.cpp sets them). outsideAsk() says which was set since it last looked. On Linux both do nothing.
+enum class OutsideAsk { None, Restart, Close };
+void listenOutside();
+OutsideAsk outsideAsk();
 double cpuSeconds();          // processor time this program has used so far, user and kernel, in seconds
 double threadCpuSeconds();    // the same for the calling thread only
 // The whole PC's processors since it started, in seconds summed over every processor: busy and in all. Take two and

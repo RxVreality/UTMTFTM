@@ -40,6 +40,10 @@ static std::string g_root;  // install dir (contains input/, build/)
 
 static volatile sig_atomic_t g_stop = 0;  // SIGTERM/SIGINT: shut down cleanly instead of dying mid-upload
 static void onSignal(int) { g_stop = 1; }
+#ifdef SIGUSR1
+static volatile sig_atomic_t g_restart = 0;  // SIGUSR1: the same as tapping Restart, for trying it on a headset nobody's wearing
+static void onRestartSignal(int) { g_restart = 1; }
+#endif
 
 // SteamVR's Manage Add-ons switches the driver on and off, and safe mode can block it. SteamVR starts this program
 // at launch either way, because auto-launch isn't tied to the add-on, so it has to check and leave by itself.
@@ -158,6 +162,8 @@ struct App {
   Mode mode = Mode::Idle;
   PlaceButtons placeButtons;  // while placing: the game keeps the buttons until the first grab (placement.h says why)
   bool quit = false;
+  bool restart = false;  // and then open again (the Restart buttons): main() starts the new copy once this one has let go
+  bool barClose = false;  // SteamVR's own close button is under the page (the dashboard's control bar)
   Clock::time_point lastDashEvent{};  // the laser was last on the panel
   bool mouseLogged = false;
   std::string modelName[2];  // the render model each hand was last seen on
@@ -194,6 +200,7 @@ struct App {
   update::Updater updater{platform::dataDir()};
   uint32_t updateSeen = 0;
   DashPage beforeUpdate = DashPage::Hands;
+  DashPage beforeQuit = DashPage::Hands;  // where Close was tapped, for Keep it open
   ModelLoader bindLoader;
   std::string bindLoading, bindChecked, bindCheckedRaw, bindCheckedName;
   uint32_t bindStatusSeen = 0;
@@ -342,7 +349,7 @@ struct App {
   Clock::time_point lastDashCheck{};
   std::string status;
   bool statusWarn = false, statusGood = false;
-  Clock::time_point statusUntil{}, confirmUntil{};
+  Clock::time_point statusUntil{};
   std::string panelDrawn;
   Clock::time_point messageUntil{};
 
@@ -402,6 +409,7 @@ struct App {
     O->SetOverlayInputMethod(dash, vr::VROverlayInputMethod_Mouse);
     vr::HmdVector2_t sc{float(dashCv.w), float(dashCv.h)};
     O->SetOverlayMouseScale(dash, &sc);
+    addCloseButton();
     O->CreateOverlay("utmtftm.ghost", "UTMTFTM ghost", &ghost);
     O->SetOverlayWidthInMeters(ghost, kGhostS);
     O->SetOverlayFlag(ghost, vr::VROverlayFlags_SideBySide_Parallel, true);
@@ -437,6 +445,42 @@ struct App {
     Store::inputEnabled(false);
     Store::stopRecording();
     return true;
+  }
+
+  // SteamVR's own close button, on the bar under the page, the way Desktop and games have one. Pressing it
+  // sends VREvent_OverlayClosed and closing is up to us. The flags are newer than the header in third_party (1.23.7), so they're
+  // named here as SteamVR 2.1.0's openvr.h has them: VROverlayFlags_EnableControlBar and VROverlayFlags_EnableControlBarClose.
+  // An older SteamVR refuses them, and then there's only our own Close.
+  void addCloseButton() {
+    auto O = vr::VROverlay();
+    const auto kBar = vr::VROverlayFlags(1 << 23), kBarClose = vr::VROverlayFlags(1 << 25);
+    const vr::EVROverlayError bar = O->SetOverlayFlag(dash, kBar, true);
+    const vr::EVROverlayError close = bar == vr::VROverlayError_None ? O->SetOverlayFlag(dash, kBarClose, true) : bar;
+    bool barOn = false, closeOn = false;
+    O->GetOverlayFlag(dash, kBar, &barOn);
+    O->GetOverlayFlag(dash, kBarClose, &closeOn);
+    barClose = close == vr::VROverlayError_None;
+    logf("SteamVR's close button: control bar %s, close %s; SteamVR says they're %s and %s", O->GetOverlayErrorNameFromEnum(bar),
+         O->GetOverlayErrorNameFromEnum(close), barOn ? "on" : "off", closeOn ? "on" : "off");
+    if (bar == vr::VROverlayError_None && !barClose) O->SetOverlayFlag(dash, kBar, false);  // a bar with nothing on it is no use
+  }
+
+  // The program file, where it was when this copy started.
+  static std::string programFile() {
+#ifdef _WIN32
+    return g_root + "/utmtftm.exe";
+#else
+    return g_root + "/utmtftm";
+#endif
+  }
+  void askRestart() {
+    if (!fs::exists(fs::u8path(programFile()))) {  // moved or removed since it started: closing would be the end of it
+      logf("restart: %s isn't there, so staying open", programFile().c_str());
+      setStatus("Can't restart: UTMTFTM's program file has moved. It's still running.", Warn);
+      return;
+    }
+    logf("restarting: asked to");
+    restart = quit = true;
   }
 
   // ---------------- the driver's button hook
@@ -496,7 +540,6 @@ struct App {
     UpdateModel m;
     m.game = sceneKey.empty() ? "" : sceneName;
     m.live = sceneKey.empty() ? LiveState::NoGame : LiveState::Live;
-    m.confirmClose = Clock::now() < confirmUntil;
     m.current = update::thisVersion();
     m.latest = s.latest.version;
     m.summary = s.latest.summary;
@@ -951,7 +994,6 @@ struct App {
     if (Clock::now() < statusUntil) { m.status = status; m.statusWarn = statusWarn; m.statusGood = statusGood; }
     fx.apply(m);
     m.armed = mode == Mode::Armed;
-    m.confirmClose = Clock::now() < confirmUntil;
     m.fine = fineAdjust && mode == Mode::Idle;
     m.fineBig = fineBig;
     m.hint = nudgeHint(fx.hover, fineBig);
@@ -1168,7 +1210,6 @@ struct App {
       m.statusWarn = true;
     }
     if (Clock::now() < statusUntil) { m.status = status; m.statusWarn = statusWarn; m.statusGood = statusGood; }
-    m.confirmClose = Clock::now() < confirmUntil;
     m.hover = fx.hover;
     m.down = fx.down;
     return m;
@@ -1203,7 +1244,6 @@ struct App {
       if (!sceneKey.empty() && Store::decafShake(h, raw, out)) m.hands[h] = {true, raw, out};
     }
     if (Clock::now() < statusUntil) { m.status = status; m.statusWarn = statusWarn; m.statusGood = statusGood; }
-    m.confirmClose = Clock::now() < confirmUntil;
     m.hover = fx.hover;
     m.down = fx.down;
     return m;
@@ -1288,7 +1328,6 @@ struct App {
         }
         GuideModel m = bindings.guideModel(page, fx.hover, fx.down, phase);
         m.live = sceneKey.empty() ? LiveState::NoGame : sceneLive() ? LiveState::Live : LiveState::NextLaunch;
-        m.confirmClose = Clock::now() < confirmUntil;
         if (Clock::now() < statusUntil) { m.status = status; m.statusWarn = statusWarn; m.statusGood = statusGood; }
         key = guideKey(m);
         if (!dashForce && key == dashDrawn) { drawn = true; return; }
@@ -1300,7 +1339,6 @@ struct App {
         syncBindings();
         BindModel m = bindings.model(fx.hover, fx.down);
         m.live = sceneKey.empty() ? LiveState::NoGame : sceneLive() ? LiveState::Live : LiveState::NextLaunch;
-        m.confirmClose = Clock::now() < confirmUntil;
         m.status.clear();
         m.statusWarn = m.statusGood = false;
         if (Clock::now() < statusUntil) { m.status = status; m.statusWarn = statusWarn; m.statusGood = statusGood; }
@@ -1314,7 +1352,6 @@ struct App {
         syncBindings();
         ComboModel m = bindings.comboModel(fx.hover, fx.down);
         m.live = sceneKey.empty() ? LiveState::NoGame : LiveState::NextLaunch;
-        m.confirmClose = Clock::now() < confirmUntil;
         m.status.clear();
         m.statusWarn = m.statusGood = false;
         if (Clock::now() < statusUntil) { m.status = status; m.statusWarn = statusWarn; m.statusGood = statusGood; }
@@ -1328,7 +1365,6 @@ struct App {
         syncBindings();
         RecordedModel m = bindings.recordedModel(fx.hover, fx.down);
         m.live = sceneKey.empty() ? LiveState::NoGame : LiveState::Live;
-        m.confirmClose = Clock::now() < confirmUntil;
         m.status.clear();
         m.statusWarn = m.statusGood = false;
         if (Clock::now() < statusUntil) { m.status = status; m.statusWarn = statusWarn; m.statusGood = statusGood; }
@@ -1341,7 +1377,6 @@ struct App {
       SettingsModel m;
       m.game = sceneKey.empty() ? "" : sceneName;
       m.live = sceneKey.empty() ? LiveState::NoGame : LiveState::Live;
-      m.confirmClose = Clock::now() < confirmUntil;
       m.uiVolume = store.uiVolume;
       if (Clock::now() < statusUntil) { m.status = status; m.statusGood = statusGood; }
       m.hover = fx.hover;
@@ -1349,6 +1384,21 @@ struct App {
       key = settingsKey(m);
       if (!dashForce && key == dashDrawn) return;
       drawSettings(dashCv, m, buttons);
+      drawn = true;
+    }
+    else if (page == DashPage::Quit) {
+      QuitModel m;
+      m.game = sceneKey.empty() ? "" : sceneName;
+      m.live = sceneKey.empty() ? LiveState::NoGame : sceneLive() ? LiveState::Live : LiveState::NextLaunch;
+#ifndef _WIN32
+      m.frame = true;
+#endif
+      if (Clock::now() < statusUntil) m.status = status;
+      m.hover = fx.hover;
+      m.down = fx.down;
+      key = quitKey(m);
+      if (!dashForce && key == dashDrawn) return;
+      drawQuit(dashCv, m, buttons);
       drawn = true;
     }
     else if (page == DashPage::Update) {
@@ -1362,7 +1412,6 @@ struct App {
       DriftModel m = stickDrift.model();
       m.game = sceneKey.empty() ? "" : sceneName;
       m.live = sceneKey.empty() ? LiveState::NoGame : LiveState::Live;
-      m.confirmClose = Clock::now() < confirmUntil;
       if (Clock::now() < statusUntil) { m.status = status; m.statusWarn = statusWarn; m.statusGood = statusGood; }
       m.hover = fx.hover;
       m.down = fx.down;
@@ -1430,7 +1479,19 @@ struct App {
         else if (id == "update_close") page = beforeUpdate;
         if (id == "update_go" || id == "update_close") { dashForce = true; return; }
       }
-      // Settings, behind the gear: for now the UI volume, saved for every game.
+      // Close, from any page's header or from Settings: asks once, on a page that has Restart beside it.
+      if (id == "close" || id == "settings_close") {
+        if (page != DashPage::Quit) beforeQuit = page;
+        if (page == DashPage::Drift) stickDrift.leave();  // a check part way through stops, as it does for another tab
+        page = DashPage::Quit;
+        statusUntil = {};
+        dashForce = true;
+        return;
+      }
+      if (id == "settings_restart" || id == "quit_restart") { askRestart(); dashForce = true; return; }
+      if (id == "quit_close") { quit = true; logf("closed from the dashboard"); return; }
+      if (id == "quit_stay") { page = beforeQuit; statusUntil = {}; dashForce = true; return; }
+      // Settings, behind the gear: the UI volume, saved for every game, and Restart and Close.
       if (id == "settings_open") {
         page = DashPage::Settings;
         statusUntil = {};
@@ -1459,12 +1520,11 @@ struct App {
           if (stickDrift.step() != was) logDriftStep();
         }
         syncDriftStatus();
-        confirmUntil = {};
         dashForce = true;
         return;
       }
       if (page == DashPage::Drift && id.rfind("page_", 0) == 0) stickDrift.leave();  // another tab: a check part way through stops
-      if (page != DashPage::Hands && page != DashPage::Decaf && page != DashPage::Drift && page != DashPage::Lie && page != DashPage::Settings && id != "close" && id.rfind("page_", 0) != 0) {
+      if (page != DashPage::Hands && page != DashPage::Decaf && page != DashPage::Drift && page != DashPage::Lie && page != DashPage::Settings && page != DashPage::Quit && id.rfind("page_", 0) != 0) {
         const bool combos = page == DashPage::Combos, rec = page == DashPage::Recorded;
         const bool guide = (page == DashPage::Bindings || combos) && bindings.loaded() && bindings.guided(page);
         guarded([&] {
@@ -1487,16 +1547,11 @@ struct App {
           if (ke != vr::VROverlayError_None) logf("keyboard: %s", vr::VROverlay()->GetOverlayErrorNameFromEnum(ke));
         }
         syncInput();
-        confirmUntil = {};
         dashForce = true;
         return;
       }
       if (!hb->enabled) { explainGreyed(id); return; }
-      if (id == "close") {
-        if (Clock::now() < confirmUntil) { quit = true; logf("closed from the dashboard"); }
-        else confirmUntil = Clock::now() + std::chrono::seconds(4);
-      }
-      else if (id == "page_hands") { page = DashPage::Hands; statusUntil = {}; guarded([&] { if (bindings.loaded()) bindings.recordedClick("macro_leave"); }); }
+      if (id == "page_hands") { page = DashPage::Hands; statusUntil = {}; guarded([&] { if (bindings.loaded()) bindings.recordedClick("macro_leave"); }); }
       else if (id == "page_bindings") { page = DashPage::Bindings; statusUntil = {}; guarded([&] { syncBindings(); bindings.recordedClick("macro_leave"); }); }
       else if (id == "page_combos") { page = DashPage::Combos; statusUntil = {}; guarded([&] { syncBindings(); bindings.recordedClick("macro_leave"); }); }
       else if (id == "page_recorded") { page = DashPage::Recorded; statusUntil = {}; guarded([&] { syncBindings(); }); }
@@ -1541,7 +1596,6 @@ struct App {
         store.apps[sceneKey].override_global = false;
         commitOffsets(sceneKey, store.global, false);
       }
-      if (id != "close") confirmUntil = {};
       dashForce = true;
     }
   }
@@ -2070,6 +2124,11 @@ struct App {
           break;
         case vr::VREvent_FocusLeave: fx.leave(); dashPoke = true; break;
         case vr::VREvent_OverlayShown: dashForce = true; break;
+        case vr::VREvent_OverlayClosed:  // SteamVR's own close button, under the page: no asking, like any other window's
+          if (!barClose) { logf("SteamVR sent OverlayClosed, but it has no close button of ours: staying open"); break; }
+          logf("closed with SteamVR's close button");
+          quit = true;
+          break;
         case vr::VREvent_KeyboardDone: {
           char typed[64] = {0};
           vr::VROverlay()->GetKeyboardText(typed, sizeof typed);
@@ -2080,6 +2139,13 @@ struct App {
         default: break;
       }
     }
+#ifdef SIGUSR1
+    if (g_restart) { g_restart = 0; askRestart(); }
+#endif
+    // Windows' stand-in for those signals (platform.h, listenOutside).
+    const platform::OutsideAsk asked = platform::outsideAsk();
+    if (asked == platform::OutsideAsk::Restart) askRestart();
+    else if (asked == platform::OutsideAsk::Close) { quit = true; logf("closed: asked to from outside"); }
     return !quit && !g_stop;
   }
 
@@ -2111,6 +2177,9 @@ struct App {
         const uint32_t pointing = vr::VROverlay()->GetPrimaryDashboardDevice();
         pointHand = pointing == store.device[0] ? 0 : pointing == store.device[1] ? 1 : -1;
       }
+      // Shut the dashboard on the closing question and it's gone: it isn't waiting there the next time. Not while the laser's
+      // still on it, though: SteamVR can call the dashboard shut with the page in front of you (see panelShowing).
+      if (!dashUp && page == DashPage::Quit && now - lastDashEvent > std::chrono::seconds(5)) { page = beforeQuit; dashForce = true; }
       if (dashUp != store.dashboardUp || liveHand != store.dashLiveHand || pointHand != store.dashPointHand) {  // the driver moves the controller, and the dashboard's pointers with it
         store.dashboardUp = dashUp;
         store.dashLiveHand = liveHand;
@@ -2201,6 +2270,16 @@ int main(int argc, char** argv) {
   bool install = argc > 1 && !strcmp(argv[1], "--install");
   bool uninstall = argc > 1 && !strcmp(argv[1], "--uninstall");
   bool open = argc > 1 && !strcmp(argv[1], "--open");  // launched by hand (Steam's VR "+" menu): show it
+  // --restarted <process id>: the copy a Restart button starts. The old one is on its way out: wait for it, then open the tab.
+  const bool restarted = argc > 2 && !strcmp(argv[1], "--restarted");
+  if (restarted) {
+    open = true;
+    const uint32_t old = uint32_t(std::strtoul(argv[2], nullptr, 10));
+    const auto t0 = Clock::now();
+    const bool gone = platform::waitGone(old, 20000);
+    logf("restart: the old copy (%u) %s after %lld ms", old, gone ? "was gone" : "was STILL THERE",
+         (long long)std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - t0).count());
+  }
   if (argc > 2 && !strcmp(argv[1], "--write-icon")) {   // app icon for the launcher / SteamVR manifest
     Canvas cv(256, 256);
     drawIcon(cv);
@@ -2256,7 +2335,10 @@ int main(int argc, char** argv) {
 
   // Already running (it starts with SteamVR): just bring its dashboard tab up, never a second copy.
   vr::VROverlayHandle_t existing = 0;
-  if (vr::VROverlay()->FindOverlay(kDashKey, &existing) == vr::VROverlayError_None && existing) {
+  auto another = [&] { return vr::VROverlay()->FindOverlay(kDashKey, &existing) == vr::VROverlayError_None && existing; };
+  // After a restart, give SteamVR a moment to notice the old copy has gone.
+  for (int i = 0; restarted && i < 50 && another(); ++i) platform::sleepMs(100);
+  if (another()) {
     if (open) vr::VROverlay()->ShowDashboard(kDashKey);
     logf("already running: %s", open ? "opened its dashboard tab" : "nothing to do");
     vr::VR_Shutdown();
@@ -2268,6 +2350,10 @@ int main(int argc, char** argv) {
 
   signal(SIGTERM, onSignal);
   signal(SIGINT, onSignal);
+#ifdef SIGUSR1
+  signal(SIGUSR1, onRestartSignal);
+#endif
+  platform::listenOutside();
   App app;
   app.init();
   app.store.publishLive();
@@ -2275,6 +2361,10 @@ int main(int argc, char** argv) {
   if (open) vr::VROverlay()->ShowDashboard(kDashKey);
   app.run();
   logf("UTMTFTM closed");
+  // The new copy waits for this process to end, so starting it before SteamVR's let go of is safe, and it can't be lost to
+  // something going wrong while shutting down.
+  if (app.restart)
+    logf("restart: %s", platform::startCopy(App::programFile(), {"--restarted", std::to_string(platform::currentPid())}) ? "started the new copy" : "COULDN'T START the new copy");
   vr::VR_Shutdown();   // Valve: before destroying textures handed to SteamVR
   app.uploader.shutdown();
   return 0;

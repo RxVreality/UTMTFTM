@@ -183,6 +183,40 @@ double cpuSeconds() {
   return secs(kernel) + secs(user);
 }
 
+bool startCopy(const std::string& program, const std::vector<std::string>& args) {
+  const std::wstring exe = fs::u8path(program).make_preferred().wstring();
+  std::wstring line = L"\"" + exe + L"\"";
+  for (const std::string& a : args) line += L" " + fs::u8path(a).wstring();  // only ever plain words and numbers
+  STARTUPINFOW si{};
+  si.cb = sizeof si;
+  PROCESS_INFORMATION pi{};
+  if (!CreateProcessW(exe.c_str(), line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) return false;
+  CloseHandle(pi.hThread);
+  CloseHandle(pi.hProcess);
+  return true;
+}
+
+bool waitGone(uint32_t pid, int ms) {
+  HANDLE h = OpenProcess(SYNCHRONIZE, FALSE, pid);
+  if (!h) return true;
+  const bool gone = WaitForSingleObject(h, DWORD(ms)) == WAIT_OBJECT_0;
+  CloseHandle(h);
+  return gone;
+}
+
+static HANDLE g_askRestart = nullptr, g_askClose = nullptr;
+void listenOutside() {
+  const std::wstring pid = std::to_wstring(GetCurrentProcessId());
+  // Only this user's programs in this session can reach Local\ names. Auto-reset: one set is one ask.
+  if (!g_askRestart) g_askRestart = CreateEventW(nullptr, FALSE, FALSE, (L"Local\\UTMTFTM.restart." + pid).c_str());
+  if (!g_askClose) g_askClose = CreateEventW(nullptr, FALSE, FALSE, (L"Local\\UTMTFTM.close." + pid).c_str());
+}
+OutsideAsk outsideAsk() {
+  if (g_askClose && WaitForSingleObject(g_askClose, 0) == WAIT_OBJECT_0) return OutsideAsk::Close;
+  if (g_askRestart && WaitForSingleObject(g_askRestart, 0) == WAIT_OBJECT_0) return OutsideAsk::Restart;
+  return OutsideAsk::None;
+}
+
 bool setDriverRegistered(bool on, const std::string& driverDir) {
   std::wstring exe = wide(steamvrDir() + "/bin/win64/vrpathreg.exe"), dir = wide(driverDir);
   std::replace(exe.begin(), exe.end(), L'/', L'\\');

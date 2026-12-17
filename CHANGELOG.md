@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.6.8
+
+New:
+
+- **Close and Restart.** **Close** in the header opens a page that asks once, says what stops while UTMTFTM is closed and how to open it again, and has **Restart** beside it. Restart is on Settings too, and brings it back without restarting SteamVR. SteamVR 2.1 and later can also show its own close button under the page, which closes it the same way.
+- **Up to four macros on one button**, all started by the same press. Saving one onto a button that already plays a macro puts it beside the others instead of replacing it, the page says what's already there, and a fifth is refused with the reason. Thanks to [dafaithz81](https://github.com/dafaithz81) for asking ([#7](https://github.com/RxVreality/UTMTFTM/issues/7)).
+
+Changed:
+
+- **Close** in the header no longer grows into "Tap again to close". It used to push the gear on top of the Lie down tab.
+
+Fixed:
+
+- A long line in the macros list, like "Press Right Bumper to play, with 2 others", could run under its row of step tiles. Lines that can grow are now cut short with "...", and the tests fail any text that sits half inside a box, buttons on top of buttons, and anything off the page.
+- The last step of making a macro said "Done. right Bumper plays ...". It starts with a capital now.
+- The R and L in the macros list's small step tiles sat on top of the button names ("TR R IGGER"), worst in the Windows font.
+
 ## 0.6.7
 
 New:

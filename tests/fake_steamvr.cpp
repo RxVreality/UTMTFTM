@@ -11,6 +11,10 @@
 //              checking what it tells SteamVR at each step
 //   drift      Quest controllers this time, the left stick worn: runs the stick check on the Decaf tab's Sticks page and
 //              checks what the game gets from the real driver before and after
+//   close_*    closes the program each way there is (close_normal is SteamVR quitting, for comparison) and checks it lets go of
+//              the driver the same way each time. close_old is a SteamVR too old for the close button under the page
+//   restart_*  the two Restart buttons, and SIGUSR1, which does the same. The new copy it starts plays its own part: see scenarioRestarted
+// With FAKE_STEAMVR_ONE_COPY set to a file's name, that file stands for the dashboard tab, so two copies can see each other.
 // Results go to FAKE_STEAMVR_LOG, and pictures of what it really sent as Vulkan textures go to FAKE_STEAMVR_SHOTS.
 //
 // The interfaces are C++ classes with hundreds of methods between them and only a few matter here, so each is a vtable
@@ -25,6 +29,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <csignal>
 #include <chrono>
 #include <cmath>
 #include <cstdarg>
@@ -208,8 +213,51 @@ bool sysPollEvent(void*, vr::VREvent_t* ev, uint32_t) {
 }
 
 // ---------------------------------------------------------------- IVROverlay
+std::atomic<bool> g_dashDestroyed{false};
+std::atomic<uint32_t> g_dashFlags{0};
+const char* oneCopyFile() { return std::getenv("FAKE_STEAMVR_ONE_COPY"); }
+// "--restarted <process id>" on this program's command line: the copy a Restart button started. 0 if it isn't one.
+int restartedFrom() {
+  std::ifstream in("/proc/self/cmdline", std::ios::binary);
+  std::string arg;
+  while (std::getline(in, arg, '\0'))
+    if (arg == "--restarted") return std::getline(in, arg, '\0') ? std::atoi(arg.c_str()) : 0;
+  return 0;
+}
+bool stillRuns(int pid) {
+  std::ifstream in("/proc/" + std::to_string(pid) + "/stat");
+  std::string stat;
+  if (!std::getline(in, stat)) return false;
+  return stat.substr(stat.rfind(')') + 2, 1) != "Z";
+}
+vr::EVROverlayError ovFind(void*, const char* key, vr::VROverlayHandle_t* h) {
+  if (strcmp(key, "utmtftm.dashboard") || !oneCopyFile() || access(oneCopyFile(), F_OK) != 0) return vr::VROverlayError_UnknownOverlay;
+  *h = kOverlayDash;
+  return vr::VROverlayError_None;
+}
+vr::EVROverlayError ovDestroy(void*, vr::VROverlayHandle_t h) {
+  if (h == kOverlayDash) {
+    if (oneCopyFile()) unlink(oneCopyFile());
+    g_dashDestroyed = true;
+  }
+  return vr::VROverlayError_None;
+}
+vr::EVROverlayError ovSetFlag(void*, vr::VROverlayHandle_t h, vr::VROverlayFlags flag, bool on) {
+  if (g_scenarioName == "close_old" && uint32_t(flag) >= 1u << 23) return vr::VROverlayError_InvalidParameter;
+  if (h == kOverlayDash) g_dashFlags = on ? g_dashFlags | uint32_t(flag) : g_dashFlags & ~uint32_t(flag);
+  return vr::VROverlayError_None;
+}
+vr::EVROverlayError ovGetFlag(void*, vr::VROverlayHandle_t h, vr::VROverlayFlags flag, bool* on) {
+  *on = h == kOverlayDash && (g_dashFlags & uint32_t(flag));
+  return vr::VROverlayError_None;
+}
 vr::EVROverlayError ovDashboard(void*, const char* key, const char*, vr::VROverlayHandle_t* main, vr::VROverlayHandle_t* thumb) {
   say("CreateDashboardOverlay %s", key);
+  if (oneCopyFile()) {
+    check(access(oneCopyFile(), F_OK) != 0, "there's never a second copy of the tab");
+    std::ofstream(oneCopyFile()) << getpid();
+  }
+  if (const int old = restartedFrom()) check(!stillRuns(old), "the new copy opened its tab only once the old one was gone", old);
   check(!strcmp(key, "utmtftm.dashboard"), "the Frame's dashboard tab keeps its key (the PC's is utmtftm.pc.dashboard)");
   *main = kOverlayDash;
   *thumb = kOverlayThumb;
@@ -580,6 +628,10 @@ void fillInterfaces() {
 
   FILL(g_overlay, IVROverlay, CreateDashboardOverlay, ovDashboard);
   FILL(g_overlay, IVROverlay, CreateOverlay, ovCreate);
+  FILL(g_overlay, IVROverlay, FindOverlay, ovFind);
+  FILL(g_overlay, IVROverlay, DestroyOverlay, ovDestroy);
+  FILL(g_overlay, IVROverlay, SetOverlayFlag, ovSetFlag);
+  FILL(g_overlay, IVROverlay, GetOverlayFlag, ovGetFlag);
   FILL(g_overlay, IVROverlay, GetOverlayErrorNameFromEnum, ovErrorName);
   FILL(g_overlay, IVROverlay, IsDashboardVisible, ovDashVisible);
   FILL(g_overlay, IVROverlay, GetPrimaryDashboardDevice, ovPrimaryDevice);
@@ -1619,6 +1671,147 @@ void scenarioDrift() {
   finish();
 }
 
+// ---------------------------------------------------------------- closing and restarting
+void clickFrom(const std::vector<fh::Button>& buttons, const std::string& id, const char* where) {
+  for (const fh::Button& b : buttons) {
+    if (b.id != id) continue;
+    const double x = b.x + b.w / 2, y = b.y + b.h / 2;
+    pushMouse(vr::VREvent_MouseMove, x, y);
+    wait(60);
+    pushMouse(vr::VREvent_MouseButtonDown, x, y);
+    wait(60);
+    pushMouse(vr::VREvent_MouseButtonUp, x, y);
+    say("clicked %s on %s at %.0f, %.0f", id.c_str(), where, x, y);
+    return;
+  }
+  check(false, ("there's no button called " + id + " on " + where).c_str());
+}
+void clickQuit(const std::string& id) {
+  fh::Canvas cv(1200, 760);
+  std::vector<fh::Button> buttons;
+  fh::QuitModel m;
+  m.game = "Simulated Game";
+  m.live = fh::LiveState::Live;
+  m.frame = true;
+  fh::drawQuit(cv, m, buttons);
+  clickFrom(buttons, id, "the closing question");
+}
+void clickSettings(const std::string& id) {
+  fh::Canvas cv(1200, 760);
+  std::vector<fh::Button> buttons;
+  fh::SettingsModel m;
+  m.game = "Simulated Game";
+  m.live = fh::LiveState::Live;
+  fh::drawSettings(cv, m, buttons);
+  clickFrom(buttons, id, "Settings");
+}
+
+void scenarioClosing() {
+  const size_t logFrom = logText().size();
+  startServer(true);
+  setScene(kGamePid);
+  wait(3500);
+  const uint32_t both = (1u << 23) | (1u << 25);
+  const bool old = g_scenarioName == "close_old";
+  check((g_dashFlags & both) == (old ? 0 : both), old ? "an older SteamVR refuses the close button, and nothing's left half on" : "the tab asks for SteamVR's control bar with its close button", g_dashFlags);
+
+  // A hand offset to leave behind: the left hand, 1 cm forward.
+  setPointing(kRight);
+  click("fine_toggle");
+  wait(300);
+  g_fineArrows = true;
+  click("fine_big");
+  wait(300);
+  click("nudge_0_0_p");
+  wait(300);
+  click("fine_toggle");
+  wait(300);
+  g_fineArrows = false;
+  check(gap(fakeserver::seenPose(kLeft), kLeftStart) < 1e-4, "the dashboard's open, so the offset stands aside");
+
+  const std::string& how = g_scenarioName;
+  if (how == "close_normal") {
+    std::lock_guard<std::mutex> lock(g.m);
+    g.quit = true;
+  } else if (how == "close_bar" || old) {
+    vr::VREvent_t ev{};
+    ev.eventType = vr::VREvent_OverlayClosed;
+    {
+      std::lock_guard<std::mutex> lock(g.m);
+      g.dashEvents.push_back(ev);
+    }
+    if (old) {
+      wait(1000);
+      check(!g_dashDestroyed, "with no close button of its own there, it doesn't close for one");
+      click("close");
+      wait(400);
+      clickQuit("quit_close");
+    }
+  } else if (how == "close_page") {
+    click("close");
+    wait(1500);
+    check(!g_dashDestroyed, "Close asks first");
+    clickQuit("quit_stay");
+    wait(400);
+    click("fine_toggle");  // back on the Hands page, so its buttons are there
+    wait(400);
+    check(logHasSince(logFrom, "click quit_stay") && !g_dashDestroyed, "Keep it open keeps it open, on the page you were on");
+    click("close");
+    wait(300);
+    setDashboard(false);  // walked away from the question
+    wait(5600);
+    setDashboard(true);
+    wait(500);
+    g_fineArrows = true;
+    click("fine_toggle");
+    g_fineArrows = false;
+    wait(300);
+    check(!g_dashDestroyed, "shutting the dashboard on the question closes nothing, and the question's gone");
+    click("close");
+    wait(400);
+    clickQuit("quit_close");
+  } else if (how == "close_settings") {
+    click("settings_open");
+    wait(400);
+    clickSettings("settings_close");
+    wait(1000);
+    check(!g_dashDestroyed, "Close on the Settings page asks first too");
+    clickQuit("quit_close");
+  } else if (how == "restart_page") {
+    click("close");
+    wait(400);
+    clickQuit("quit_restart");
+  } else if (how == "restart_settings") {
+    click("settings_open");
+    wait(400);
+    clickSettings("settings_restart");
+  } else if (how == "restart_signal") {
+    kill(getpid(), SIGUSR1);
+  }
+
+  for (int i = 0; i < 100 && !g_dashDestroyed; ++i) wait(50);
+  check(g_dashDestroyed, "it shut down and took its tab with it");
+  wait(700);  // the new copy, if there is one, is up and waiting for this one by now
+  const fhlive::Shared* live = fh::platform::mapLive();
+  check(std::fabs(gap(fakeserver::seenPose(kLeft), kLeftStart) - 0.01) < 5e-4, "the driver's left with the saved offset on (mm)", gap(fakeserver::seenPose(kLeft), kLeftStart) * 1000);
+  check(live && live->input.enabled.load() == 0, "and macros and changed buttons off");
+  check(live && live->input.recordUntilMs.load() == 0, "and nothing recording, so no button's held back");
+  say("RESULT %s (%d failures)", g_failures ? "FAIL" : "PASS", g_failures.load());
+}
+
+// The copy a Restart button started.
+void scenarioRestarted() {
+  startServer(true);
+  setScene(kGamePid);
+  wait(3500);
+  check(g_showDashboards > 0, "the new copy opens its own tab again", g_showDashboards);
+  check(g_dashUploads > 0, "with a picture on it", g_dashUploads);
+  setDashboard(false);
+  wait(600);
+  check(std::fabs(gap(fakeserver::seenPose(kLeft), kLeftStart) - 0.01) < 5e-4, "and the offset from before is on (mm)", gap(fakeserver::seenPose(kLeft), kLeftStart) * 1000);
+  finish();
+}
+
 void scenarioBypass() {
   startServer(false);
   setScene(kGamePid);
@@ -1645,6 +1838,8 @@ class ClientCore {
     if (type == vr::VRApplication_Overlay && g_scenarioName == "recorded") g_scenario = std::thread(scenarioRecorded);
     if (type == vr::VRApplication_Overlay && g_scenarioName == "decaf") g_scenario = std::thread(scenarioDecaf);
     if (type == vr::VRApplication_Overlay && g_scenarioName == "drift") g_scenario = std::thread(scenarioDrift);
+    if (type == vr::VRApplication_Overlay && (g_scenarioName.rfind("close_", 0) == 0 || g_scenarioName.rfind("restart_", 0) == 0))
+      g_scenario = std::thread(restartedFrom() ? scenarioRestarted : scenarioClosing);
     return vr::VRInitError_None;
   }
   virtual void Cleanup() {

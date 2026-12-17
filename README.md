@@ -91,6 +91,16 @@ The check is one request to GitHub's public API, the same as opening the release
 
 0.6.1 itself has to be installed by hand. On Windows, so does 0.6.2 if you're coming from 0.6.1, because 0.6.1's Update button still works the old way.
 
+### Closing and restarting
+
+**Close** sits at the top right of every page. It asks first, on a page that says what stops while UTMTFTM is closed and how to open it again, with **Restart** beside it. Restart is also on the Settings page (the gear). It brings UTMTFTM back in a few seconds with everything as it was, without restarting SteamVR or your game.
+
+While it's closed, the hand offsets in use stay on in whatever you play next, until SteamVR restarts. Macros, live button changes and lying down stop.
+
+To open it again on a Frame, tap **+** on the dashboard's bar and choose UTMTFTM. On Windows, restart SteamVR. It also starts by itself whenever SteamVR does.
+
+SteamVR 2.1 and later can also show its own close button on the bar under UTMTFTM's page, as it does for Desktop and games. That one closes it the same way. I've used it on the Frame. On Windows SteamVR accepts it, but I haven't seen it in a headset yet. An older SteamVR doesn't have it, and the Close in the header is the only one.
+
 ## Using it
 
 Start your game first, then:
@@ -253,6 +263,8 @@ Two switches at the bottom of the full page's list:
 
 - **Guided** asks one question at a time instead: what the button should do, whether that's right, which button, what holding it does, how fast, and a name.
 - **Capacitive touches** lets resting a thumb on something count as well as pressing it, both for steps and for the button that plays the macro. Checking the steps then always shows a Capacitive touches row, where you keep or drop touches that didn't end in a press. It's off by default because thumbs brush past a lot.
+
+A button can play up to four macros, all started by the same press. Saving one onto a button that already plays a macro puts it beside the others, and the page says what's already there before you save. A fifth is refused, with the reason. **Remove** says what the button still plays.
 
 Macros don't run while the dashboard is open or while you're placing a hand.
 

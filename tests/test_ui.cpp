@@ -417,13 +417,12 @@ int main(int argc, char** argv) {
     for (auto& x : b) done |= x.id == "fine_toggle";
     CHECK(done);
   }
-  // dashboard: no game, needs match, confirm close
+  // dashboard: no game, needs match
   {
     Canvas cv(1200, 760);
     DashModel m;
     m.saveForGame = false;
     m.needsMatch = true;
-    m.confirmClose = true;
     m.cards[0].badge = m.cards[1].badge = Badge::AllGamesDefault;
     m.cards[1].applied = off(0, 2, -1, 0, -20, 0);
     std::vector<Button> b;
@@ -1079,6 +1078,117 @@ int main(int argc, char** argv) {
     drawDashboard(cv, m, b);
     cv.savePNG(out + "/settings_gear_hover.png");
     CHECK(std::any_of(b.begin(), b.end(), [](const Button& x) { return x.id == "settings_open"; }));
+  }
+  // Close and Restart, with nothing running into anything else, since text that changes is where that tends to
+  // happen. Every page's header keeps its size, the
+  // question page and Settings have both buttons side by side, and no page's words run over with the longest game names and
+  // status lines there are. fitcheck.h looks at each picture: words on words, buttons on buttons, anything off the page.
+  {
+    const std::string longGame = "The Walking Dead: Saints & Sinners - Chapter 2: Retribution - Payback Edition (Windows Mixed Reality Beta)";
+    const std::string longStatus = "Saved Maximum for " + longGame + ". SteamVR needs restarting once before it works, and then your aim steadies straight away.";
+    const auto find = [](const std::vector<Button>& b, const std::string& id) {
+      const auto it = std::find_if(b.begin(), b.end(), [&](const Button& x) { return x.id == id; });
+      return it == b.end() ? Button{-1, -1, 0, 0, ""} : *it;
+    };
+    const auto sound = [&](const std::vector<Button>& b, const char* name) {  // in the page, and nothing on top of anything
+      for (size_t i = 0; i < b.size(); ++i) {
+        CHECK(b[i].x >= 0 && b[i].y >= 0 && b[i].x + b[i].w <= 1200 && b[i].y + b[i].h <= 760);
+        for (size_t j = i + 1; j < b.size(); ++j) {
+          const double across = std::min(b[i].x + b[i].w, b[j].x + b[j].w) - std::max(b[i].x, b[j].x), down = std::min(b[i].y + b[i].h, b[j].y + b[j].h) - std::max(b[i].y, b[j].y);
+          if (!(across <= 24 || down <= 2)) { ++fails; printf("FAIL %s: %s and %s are on top of each other\n", name, b[i].id.c_str(), b[j].id.c_str()); }
+        }
+      }
+    };
+    const bool betaWas2 = g_betaTag;
+    const Accent accentWas2 = accent();
+    Button closeAt{}, gearAt{};
+    for (int win = 0; win <= 1; ++win) {
+      g_betaTag = win == 1;
+      setAccent(win ? Accent::Purple : Accent::Yellow);
+      const std::string kind = win ? "_windows" : "_frame";
+      const auto header = [&](const std::vector<Button>& b, const std::string& name) {
+        sound(b, name.c_str());
+        const Button close = find(b, "close"), gear = find(b, "settings_open"), last = find(b, "page_lie");
+        CHECK(close.w > 0 && gear.w > 0 && last.w > 0);
+        CHECK(last.x + last.w <= gear.x && gear.x + gear.w <= close.x);  // tabs, gear, Close, in that order and apart
+        if (closeAt.w == 0) { closeAt = close; gearAt = gear; }
+        CHECK(close.x == closeAt.x && close.w == closeAt.w && gear.x == gearAt.x);  // and never anywhere else, on any page
+      };
+      for (int state = 0; state <= 2; ++state) {
+        const LiveState live = LiveState(state);
+        const std::string game = live == LiveState::NoGame ? "" : longGame;
+        for (const std::string& hov : {std::string(), std::string("quit_stay"), std::string("quit_restart"), std::string("quit_close"), std::string("close")}) {
+          QuitModel m;
+          m.game = game;
+          m.live = live;
+          m.frame = !win;
+          m.hover = hov;
+          if (hov == "quit_restart") m.down = hov, m.status = "Can't restart: UTMTFTM's program file has moved. It's still running.";
+          Canvas cv(1200, 760);
+          std::vector<Button> b;
+          drawQuit(cv, m, b);
+          const std::string name = "quit" + kind + "_" + std::to_string(state) + (hov.empty() ? "" : "_" + hov) + ".png";
+          cv.savePNG(out + "/" + name);
+          header(b, name);
+          const Button stay = find(b, "quit_stay"), again = find(b, "quit_restart"), shut = find(b, "quit_close");
+          CHECK(stay.w > 200 && again.w == stay.w && shut.w == stay.w && again.y == shut.y);
+          CHECK(again.x + again.w < shut.x && shut.x - again.x - again.w < 20);  // Restart and Close next to each other
+          QuitModel other = m;
+          other.hover = "x";
+          CHECK(quitKey(other) != quitKey(m));
+        }
+        // the other pages, with the longest of everything
+        {
+          SettingsModel m;
+          m.game = game; m.live = live; m.status = longStatus; m.statusGood = state == 1; m.uiVolume = 100;
+          if (state == 2) m.hover = "settings_restart";
+          Canvas cv(1200, 760);
+          std::vector<Button> b;
+          drawSettings(cv, m, b);
+          cv.savePNG(out + "/long_settings" + kind + std::to_string(state) + ".png");
+          header(b, "long_settings");
+          const Button again = find(b, "settings_restart"), shut = find(b, "settings_close");
+          CHECK(again.w > 150 && shut.w == again.w && again.y == shut.y && again.x + again.w < shut.x);
+        }
+        for (int kindOf = 0; kindOf <= 3; ++kindOf) {
+          DashModel m;
+          m.game = game; m.live = live; m.status = kindOf == 3 ? "" : longStatus;
+          m.statusWarn = kindOf == 1; m.statusGood = kindOf == 2; m.fine = kindOf == 0; m.gameHasCustom = kindOf == 2;
+          m.cards[0].applied = off(-29.9f, -29.9f, -29.9f, -179, -179, -179); m.cards[1].applied = off(29.9f, 29.9f, 29.9f, 179, 179, 179);
+          m.armed = kindOf == 3;
+          Canvas cv(1200, 760);
+          std::vector<Button> b;
+          drawDashboard(cv, m, b);
+          cv.savePNG(out + "/long_hands" + kind + std::to_string(state) + std::to_string(kindOf) + ".png");
+          header(b, "long_hands");
+        }
+        for (int bad = 0; bad <= 1; ++bad) {
+          DecafModel d;
+          d.game = game; d.live = live; d.level = 3; d.strength = 150; d.status = longStatus; d.statusWarn = bad; d.gameHasOwn = true; d.sticksSwitch = win;
+          d.hands[0] = d.hands[1] = {true, 12.345f, 12.345f};
+          Canvas cv(1200, 760);
+          std::vector<Button> b;
+          drawDecaf(cv, d, b);
+          cv.savePNG(out + "/long_decaf" + kind + std::to_string(state) + std::to_string(bad) + ".png");
+          header(b, "long_decaf");
+          LieModel l;
+          l.game = game; l.live = live; l.on = true; l.show = LieShow::On; l.frame = !win; l.status = longStatus; l.statusWarn = bad; l.statusGood = !bad;
+          Canvas cl(1200, 760);
+          drawLie(cl, l, b);
+          cl.savePNG(out + "/long_lie" + kind + std::to_string(state) + std::to_string(bad) + ".png");
+          header(b, "long_lie");
+          UpdateModel u;
+          u.game = game; u.live = live; u.current = "0.10.10-close-test1"; u.latest = "0.10.11"; u.windows = win; u.needed = bad;
+          u.why = longStatus; u.summary = longStatus + " " + longStatus; if (bad) u.error = longStatus;
+          Canvas cu(1200, 760);
+          drawUpdate(cu, u, b);
+          cu.savePNG(out + "/long_update" + kind + std::to_string(state) + std::to_string(bad) + ".png");
+          header(b, "long_update");
+        }
+      }
+    }
+    g_betaTag = betaWas2;
+    setAccent(accentWas2);
   }
   // The preview shows whichever controller SteamVR reports, and each hand's own. Last, so the test ball never stands in
   // for a controller in the pictures above.

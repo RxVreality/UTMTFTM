@@ -4,6 +4,7 @@
 #include <sys/mman.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -192,6 +193,46 @@ double cpuSeconds() {
   if (getrusage(RUSAGE_SELF, &u) != 0) return 0;
   return double(u.ru_utime.tv_sec + u.ru_stime.tv_sec) + double(u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1e6;
 }
+
+bool startCopy(const std::string& program, const std::vector<std::string>& args) {
+  std::vector<char*> argv{const_cast<char*>(program.c_str())};
+  for (const std::string& a : args) argv.push_back(const_cast<char*>(a.c_str()));
+  argv.push_back(nullptr);
+  if (access(program.c_str(), X_OK) != 0) return false;
+  const pid_t pid = fork();
+  if (pid < 0) return false;
+  if (pid == 0) {
+    // Only calls that are safe after a fork in a program with threads, up to the exec.
+    setsid();
+    signal(SIGCHLD, SIG_DFL);  // the updater ignores it, and that would carry over
+    const int quiet = open("/dev/null", O_RDWR);
+    if (quiet >= 0) for (int f = 0; f < 3; ++f) dup2(quiet, f);
+    // The old copy's connections to SteamVR must end with it, so the new one takes none of its open files along.
+#ifdef SYS_close_range
+    if (syscall(SYS_close_range, 3u, ~0u, 0u) != 0)
+#endif
+      for (int f = 3; f < 4096; ++f) close(f);
+    execv(argv[0], argv.data());
+    _exit(127);
+  }
+  return true;
+}
+
+bool waitGone(uint32_t pid, int ms) {
+  for (int waited = 0;; waited += 20) {
+    // One that has ended but hasn't been collected by whatever started it still answers kill(): its state says Z.
+    std::ifstream f("/proc/" + std::to_string(pid) + "/stat");
+    std::string stat;
+    if (!std::getline(f, stat)) return true;
+    const size_t name = stat.rfind(')');
+    if (name != std::string::npos && name + 2 < stat.size() && (stat[name + 2] == 'Z' || stat[name + 2] == 'X')) return true;
+    if (waited >= ms) return false;
+    sleepMs(20);
+  }
+}
+
+void listenOutside() {}  // here SIGUSR1 and SIGTERM do it (main.cpp)
+OutsideAsk outsideAsk() { return OutsideAsk::None; }
 
 bool setDriverRegistered(bool on, const std::string& driverDir) {
   const std::string tool = steamvrDir() + "/bin/" + kBinDir + "/vrpathreg";

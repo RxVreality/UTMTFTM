@@ -23,15 +23,18 @@ constexpr double kMinSize = 12;    // px: the smallest text allowed inside a tap
 constexpr double kMarginTint = 2;     // px: inside a hover that is only a tint, so the words never touch its edge
 constexpr double kMaxShrink = 5;   // px: how far a label may be shrunk from the size it was meant to have
 constexpr double kClear = 8;       // px: words that aren't on a button keep at least this far from one
+constexpr double kLineTouch = 2;   // px
 constexpr double kLean = 0.20;     // the shapes' lean, the same number as kLean in ui.cpp
 
 struct Text { cairo_t* c; double x0, y0, x1, y1, size, nominal; std::string s; };
 struct Shape { cairo_t* c; double x, y, w, h; std::string id; bool onFill; double need[4]; };  // need: left, right, top, bottom
+struct Block { cairo_t* c; double x, y, w, h; };  // a box that isn't tappable, like a recorded step's tile
 struct State {
   bool on = false, fatal = true;
   int violations = 0, pictures = 0;
   std::vector<Text> texts;
   std::vector<Shape> shapes;
+  std::vector<Block> blocks;
 };
 inline State& state() { static State s; return s; }
 
@@ -45,11 +48,17 @@ inline void addShape(cairo_t* c, double x, double y, double w, double h, const s
   if (bar) s.need[bar < 0 ? 0 : 1] = kMarginOutline;
   state().shapes.push_back(s);
 }
+// Words that run into a box look broken. Text that doesn't fit before the next thing is cut short with
+// "...", never drawn underneath it. Any box drawn with frame() is checked: text is either inside it or clear of it.
+inline void addBlock(cairo_t* c, double x, double y, double w, double h) {
+  if (w > 0 && h > 0) state().blocks.push_back({c, x, y, w, h});
+}
 // A canvas starts over, or goes away: whatever was recorded for it no longer shows.
 inline void drop(cairo_t* c) {
   State& st = state();
   st.texts.erase(std::remove_if(st.texts.begin(), st.texts.end(), [c](const Text& t) { return t.c == c; }), st.texts.end());
   st.shapes.erase(std::remove_if(st.shapes.begin(), st.shapes.end(), [c](const Shape& s) { return s.c == c; }), st.shapes.end());
+  st.blocks.erase(std::remove_if(st.blocks.begin(), st.blocks.end(), [c](const Block& b) { return b.c == c; }), st.blocks.end());
 }
 
 // Checks what was drawn on c since it was last saved, then forgets it.
@@ -100,6 +109,58 @@ inline int check(cairo_t* c, const std::string& picture) {
         ++bad;
         printf("FIT %s: \"%s\" is only %.1f px from %s (needs %.0f)\n", picture.c_str(), t.s.c_str(), gap, s.id.c_str(), kClear);
       }
+    }
+  }
+  // Text and boxes: inside, or apart. Never half in (a long macro row once ran
+  // under the first step tile).
+  for (const Block& b : st.blocks) {
+    if (b.c != c) continue;
+    for (const Text& t : st.texts) {
+      if (t.c != c) continue;
+      if (t.x1 <= b.x + 1.5 || t.x0 >= b.x + b.w - 1.5 || t.y1 <= b.y + 1.5 || t.y0 >= b.y + b.h - 1.5) continue;  // apart
+      if (t.x0 >= b.x - 0.5 && t.x1 <= b.x + b.w + 0.5 && t.y0 >= b.y - 0.5 && t.y1 <= b.y + b.h + 0.5) continue;  // inside
+      ++bad;
+      printf("FIT %s: \"%s\" runs into a box at %.0f,%.0f (cut it short with ...)\n", picture.c_str(), t.s.c_str(), b.x, b.y);
+    }
+  }
+  // Two tappable shapes: apart, or one wholly inside the other, never half on top (the gear once sat on the
+  // Lie down tab while Close said "Tap again to close", and nothing here noticed). They all lean the same way, so along
+  // any line across both, the gap between their sides is the same.
+  for (size_t i = 0; i < st.shapes.size(); ++i) {
+    const Shape& a = st.shapes[i];
+    if (a.c != c) continue;
+    for (size_t j = i + 1; j < st.shapes.size(); ++j) {
+      const Shape& b = st.shapes[j];
+      if (b.c != c || a.id == b.id) continue;
+      const double y0 = std::max(a.y, b.y), y1 = std::min(a.y + a.h, b.y + b.h);
+      if (y1 - y0 <= 1.5) continue;
+      const auto left = [&](const Shape& s) { return s.x + kLean * (s.y + s.h - y0); };
+      const auto right = [&](const Shape& s) { return s.x + s.w - kLean * (y0 - s.y); };
+      if (std::min(right(a), right(b)) - std::max(left(a), left(b)) <= 1.5) continue;
+      const auto within = [](const Shape& in, const Shape& out) {
+        return in.x >= out.x - 1.5 && in.y >= out.y - 1.5 && in.x + in.w <= out.x + out.w + 1.5 && in.y + in.h <= out.y + out.h + 1.5;
+      };
+      if (within(a, b) || within(b, a)) continue;
+      ++bad;
+      printf("FIT %s: %s and %s are on top of each other\n", picture.c_str(), a.id.c_str(), b.id.c_str());
+    }
+  }
+  // Words on words, and words off the edge of the page. Two lines of a label may touch by kLineTouch: the tip of a "/" or a
+  // descender reaching the line below.
+  const double pageW = cairo_image_surface_get_width(cairo_get_target(c)), pageH = cairo_image_surface_get_height(cairo_get_target(c));
+  for (size_t i = 0; i < st.texts.size(); ++i) {
+    const Text& a = st.texts[i];
+    if (a.c != c) continue;
+    if (a.x0 < -0.5 || a.y0 < -0.5 || a.x1 > pageW + 0.5 || a.y1 > pageH + 0.5) {
+      ++bad;
+      printf("FIT %s: \"%s\" runs off the page\n", picture.c_str(), a.s.c_str());
+    }
+    for (size_t j = i + 1; j < st.texts.size(); ++j) {
+      const Text& b = st.texts[j];
+      if (b.c != c) continue;
+      if (std::min(a.x1, b.x1) - std::max(a.x0, b.x0) <= 1 || std::min(a.y1, b.y1) - std::max(a.y0, b.y0) <= kLineTouch) continue;
+      ++bad;
+      printf("FIT %s: \"%s\" and \"%s\" are on top of each other by %.1f px\n", picture.c_str(), a.s.c_str(), b.s.c_str(), std::min(a.y1, b.y1) - std::max(a.y0, b.y0));
     }
   }
   ++st.pictures;

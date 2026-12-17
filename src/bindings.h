@@ -25,6 +25,13 @@
 namespace fh {
 namespace bind {
 
+// dafaithz81, 0.6.7 (#7): up to this many macros on one button, all going off on the same press. The driver has always played
+// each macro on its own, so it needs nothing new.
+constexpr size_t kMacrosPerButton = 4;  // four, so there's room to spare
+// False (what ships): saving onto a button that already plays a macro adds it, and they play together.
+// True: an unused layout where Save becomes Play both and Replace there. Only the tests switch it, for comparison pictures.
+extern bool g_stackAskDraft;
+
 struct Input {
   std::string key;   // "/input/a"
   std::string name;  // "A"
@@ -313,6 +320,10 @@ class Page {
   std::string afterChange();  // how to finish "It takes effect...": right now, or the next launch
   std::string controlName(int hand, const std::string& path) const;
   std::string playsOn(const macro::Recorded& m) const;
+  // dafaithz81, 0.6.7 (#7): the other macros saved on the button this one plays from, which all go off together. The one being
+  // edited isn't one of them. In words: "Reload", "Reload and Jump".
+  std::vector<std::string> sharingButton(const macro::Recorded& m) const;
+  static std::string namesTogether(const std::vector<std::string>& names);
   std::vector<RecordedTile> tilesFor(const std::vector<macro::Step>& steps, bool select) const;
   bool isControl(int hand, const std::string& path, const std::string& part) const;  // the controller's description lists it
   std::string feltNow() const;  // what it can feel right now, in words

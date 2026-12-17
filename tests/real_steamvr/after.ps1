@@ -15,6 +15,13 @@ if ($check) {
   }
 }
 
+# The real UTMTFTM, if a check left one running (real_close_check): only this build's own, from dist\.
+$dist = Join-Path (Split-Path (Split-Path $Rt)) 'dist'
+foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name='utmtftm.exe'" | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($dist, [StringComparison]::OrdinalIgnoreCase) })) {
+  Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
+  "stopped a UTMTFTM from dist the check left running ($($p.ProcessId))" | Add-Content $out
+}
+
 # Only SteamVR's own programs, and only ones started since this run began.
 function Ours {
   Get-CimInstance Win32_Process | Where-Object {
@@ -31,6 +38,10 @@ for ($i = 0; $i -lt 10; $i++) {
 
 Get-Content "$Rt\check_out.txt" -ErrorAction SilentlyContinue | Add-Content $out
 if (-not (Select-String -Path "$Rt\check_out.txt" -Pattern '^(PASSED|FAILED):' -Quiet)) { "NO RESULT: the check stopped before it finished, so the lines above aren't the whole story" | Add-Content $out }
+if (Test-Path "$Rt\localapp\UTMTFTM\utmtftm.log") {
+  "--- UTMTFTM's log, the end" | Add-Content $out
+  Get-Content "$Rt\localapp\UTMTFTM\utmtftm.log" -Tail 40 | Add-Content $out
+}
 "--- the add-on's log" | Add-Content $out
 Get-Content "$Rt\localapp\UTMTFTM\driver.log" -ErrorAction SilentlyContinue | Add-Content $out
 "--- vrserver, about drivers" | Add-Content $out
