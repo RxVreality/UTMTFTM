@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -136,6 +137,24 @@ int main(int argc, char** argv) {
       CHECK((tag > 50) == (d == 1));
       CHECK(under == 0);
       CHECK(tabGap == 0);
+      // The version is in its own box after the name on both: changing it changes the picture there and
+      // nowhere else, and it's this build's version. Even a long one stays in its box.
+      CHECK(g_versionTag == UTMTFTM_VERSION);
+      const std::string mine = g_versionTag;
+      for (const char* other : {"", "10.20.30"}) {
+        g_versionTag = other;
+        Canvas cv2(1200, 760);
+        std::vector<Button> b2;
+        drawDashboard(cv2, m, b2);
+        const auto& px2 = cv2.toRGBA();
+        int inBox = 0, outside = 0;
+        for (int y = 0; y < cv.h; ++y)
+          for (int x = 0; x < cv.w; ++x)
+            if (memcmp(&px[(size_t(y) * cv.w + x) * 4], &px2[(size_t(y) * cv.w + x) * 4], 4)) ++(x >= 330 && x < 450 && y >= 8 && y < 60 ? inBox : outside);
+        CHECK(inBox > 20);
+        CHECK(outside == 0);
+      }
+      g_versionTag = mine;
     }
     g_betaTag = was;
   }

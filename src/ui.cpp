@@ -28,6 +28,10 @@ bool g_betaTag = true;
 #else
 bool g_betaTag = false;
 #endif
+#ifndef UTMTFTM_VERSION
+#define UTMTFTM_VERSION "0.0.0"
+#endif
+std::string g_versionTag = UTMTFTM_VERSION;
 
 // ---------------------------------------------------------------- canvas
 Canvas::Canvas(int W, int H) : w(W), h(H) {
@@ -615,7 +619,12 @@ static void pageHeader(cairo_t* c, std::vector<Button>& btn, int width, const st
   const double L = 44, R = width - 44;
   markTile(c, L, 20, 80, 64);
   const double titleW = caps(c, L + 94, 58, 42, "UTMTFTM", PAPER, 1, 0, 3.5);
-  if (g_betaTag) wordTag(c, L + 94 + titleW + 16, 30, 76, "Beta");
+  // The version, in a quiet box after the name. On Windows it sits over the Beta tag. Both stay clear of the tabs (x 456).
+  const double tagX = L + 94 + titleW + 16, tagW = 84;
+  const double verY = g_betaTag ? 11 : 30;
+  frame(c, tagX, verY, tagW, 26, PAPER, 0.45, 2);
+  text(c, tagX + tagW / 2, verY + 18.5, 15, "v" + g_versionTag, false, DIM, 1, 1, tagW - 26);
+  if (g_betaTag) wordTag(c, tagX, 40, tagW, "Beta");
   label(c, L + 95, 82, 15, "Use the medium to fix the medium");
   // Lying down got a tab of its own (29 November), so they're a little narrower than the four were.
   const int nTabs = 5;

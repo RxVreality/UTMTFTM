@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.9
+
+New:
+
+- **The version number is on every page**, in a small box beside the name at the top. On Windows it sits above the Beta tag.
+
 ## 0.6.8
 
 New:

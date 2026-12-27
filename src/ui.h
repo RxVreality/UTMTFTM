@@ -85,6 +85,8 @@ enum class DashPage { Hands, Bindings, Combos, Recorded, Decaf, Update, Drift, L
 // ARM64 Linux one that goes on the Steam Frame. Every page's header then has a BETA tag after the
 // name, rather than a line under the name. On by itself on Windows; tests switch it.
 extern bool g_betaTag;
+// This build's version, "0.6.9", in a small box after the name on every page's header. Tests change it.
+extern std::string g_versionTag;
 
 // ---------------------------------------------------------------- a newer version (src/update.h)
 // Every page's header says when there's one, and tapping it ("update_open") opens the Update page (14 November).
