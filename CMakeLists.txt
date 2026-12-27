@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(utmtftm VERSION 0.6.9 LANGUAGES CXX)
+project(utmtftm VERSION 0.6.10 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -174,8 +174,13 @@ if(UTMTFTM_STICK_DRIFT)
   add_dependencies(test_drift utmtftm)
 endif()
 
-add_executable(test_ui tests/test_ui.cpp src/ui.cpp ${PLATFORM_SRC} src/glove.cpp)
-target_link_libraries(test_ui PRIVATE ${JSON_LIBS} ${CAIRO_LIBS})
+# The hands on the page: measured from every kind of SteamVR file, and none drawn without them. And the README's pictures.
+add_executable(test_hands tests/test_hands.cpp src/ui.cpp src/update.cpp ${PLATFORM_SRC} src/glove.cpp)
+target_link_libraries(test_hands PRIVATE ${JSON_LIBS} ${CAIRO_LIBS} ${THREAD_LIBS})
+add_dependencies(test_hands utmtftm)
+
+add_executable(test_ui tests/test_ui.cpp src/ui.cpp src/update.cpp ${PLATFORM_SRC} src/glove.cpp)
+target_link_libraries(test_ui PRIVATE ${JSON_LIBS} ${CAIRO_LIBS} ${THREAD_LIBS})
 add_dependencies(test_ui utmtftm)
 
 add_executable(test_session tests/test_session.cpp src/store.cpp ${PLATFORM_SRC})
@@ -186,8 +191,8 @@ add_executable(test_driver tests/test_driver.cpp)
 target_link_libraries(test_driver PRIVATE ${THREAD_LIBS})
 add_dependencies(test_driver driver_utmtftm)
 
-add_executable(test_bindings tests/test_bindings.cpp src/bindings.cpp src/ui.cpp src/glove.cpp ${PLATFORM_SRC})
-target_link_libraries(test_bindings PRIVATE ${JSON_LIBS} ${CAIRO_LIBS})
+add_executable(test_bindings tests/test_bindings.cpp src/bindings.cpp src/ui.cpp src/update.cpp src/glove.cpp ${PLATFORM_SRC})
+target_link_libraries(test_bindings PRIVATE ${JSON_LIBS} ${CAIRO_LIBS} ${THREAD_LIBS})
 target_include_directories(test_bindings PRIVATE tests)
 # The label table is data, so a change to it has to reach dist without anything being relinked.
 add_custom_target(input_files ALL COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/input ${CMAKE_SOURCE_DIR}/dist/input VERBATIM)

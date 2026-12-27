@@ -38,6 +38,16 @@ using Clock = std::chrono::steady_clock;
 
 static std::string g_root;  // install dir (contains input/, build/)
 
+constexpr const char* kAppKey = "utmtftm.overlay";  // what SteamVR calls it, from utmtftm.vrmanifest
+
+// Whether SteamVR opens UTMTFTM each time it starts, for the switch in Settings. Asked, never remembered: it can be changed
+// in SteamVR's own settings too.
+static AutoStart readAutoStart() {
+  auto* A = vr::VRApplications();
+  if (!A || !A->IsApplicationInstalled(kAppKey)) return AutoStart::Unknown;
+  return A->GetApplicationAutoLaunch(kAppKey) ? AutoStart::On : AutoStart::Off;
+}
+
 static volatile sig_atomic_t g_stop = 0;  // SIGTERM/SIGINT: shut down cleanly instead of dying mid-upload
 static void onSignal(int) { g_stop = 1; }
 #ifdef SIGUSR1
@@ -201,6 +211,8 @@ struct App {
   uint32_t updateSeen = 0;
   DashPage beforeUpdate = DashPage::Hands;
   DashPage beforeQuit = DashPage::Hands;  // where Close was tapped, for Keep it open
+  AutoStart autoStart = AutoStart::Unknown;
+  Clock::time_point autoStartAt{};  // when to ask SteamVR again
   ModelLoader bindLoader;
   std::string bindLoading, bindChecked, bindCheckedRaw, bindCheckedName;
   uint32_t bindStatusSeen = 0;
@@ -252,7 +264,7 @@ struct App {
   Canvas dashCv{1200, 760}, thumbCv{128, 128}, hintCv{820, 300}, pcThumbCv{128, 128};
   GhostRenderer ghost3d{432, 432};
   Mesh handMesh;
-  int handMeshFor = -1;
+  int handMeshFor = -1, handMeshRev = -1, handLogRev = -1;
   V3 joints[31];
   GhostRenderer::Plane plane{};
   Mesh bubbleMesh, anchorDot = buildSphere(0.012f, 8, 12), centreDot = buildSphere(0.007f, 6, 10);
@@ -535,6 +547,24 @@ struct App {
     dashForce = true;
   }
 
+  // The pages that say whether SteamVR opens this: asked when one opens, and every couple of seconds while it's up.
+  void syncAutoStart() {
+    if (Clock::now() < autoStartAt) return;
+    autoStart = readAutoStart();
+    autoStartAt = Clock::now() + std::chrono::seconds(2);
+  }
+
+  void setAutoStart(bool on) {
+    const vr::EVRApplicationError err = vr::VRApplications()->SetApplicationAutoLaunch(kAppKey, on);
+    autoStartAt = {};
+    syncAutoStart();
+    logf("start with SteamVR: asked for %s, error %d, now %s", on ? "on" : "off", int(err), autoStart == AutoStart::On ? "on" : autoStart == AutoStart::Off ? "off" : "unknown");
+    if (autoStart == (on ? AutoStart::On : AutoStart::Off))
+      setStatus(on ? "UTMTFTM opens with SteamVR from now on." : "UTMTFTM won't open by itself any more. It keeps running until SteamVR closes.", Good);
+    else
+      setStatus("SteamVR didn't change it. It's also in SteamVR's Settings: Startup / Shutdown, Startup Overlay Apps.", Warn, 12);
+  }
+
   UpdateModel updateModel() {
     const update::Status s = updater.status();
     UpdateModel m;
@@ -551,6 +581,7 @@ struct App {
 #ifndef _WIN32
     m.windows = false;
 #endif
+    m.autoStart = autoStart;
     m.hover = fx.hover;
     m.down = fx.down;
     return m;
@@ -1374,7 +1405,12 @@ struct App {
         drawn = true;
       });
     else if (page == DashPage::Settings) {
+      syncAutoStart();
       SettingsModel m;
+      m.autoStart = autoStart;
+#ifndef _WIN32
+      m.frame = true;
+#endif
       m.game = sceneKey.empty() ? "" : sceneName;
       m.live = sceneKey.empty() ? LiveState::NoGame : LiveState::Live;
       m.uiVolume = store.uiVolume;
@@ -1387,7 +1423,9 @@ struct App {
       drawn = true;
     }
     else if (page == DashPage::Quit) {
+      syncAutoStart();
       QuitModel m;
+      m.autoStart = autoStart;
       m.game = sceneKey.empty() ? "" : sceneName;
       m.live = sceneKey.empty() ? LiveState::NoGame : sceneLive() ? LiveState::Live : LiveState::NextLaunch;
 #ifndef _WIN32
@@ -1402,6 +1440,7 @@ struct App {
       drawn = true;
     }
     else if (page == DashPage::Update) {
+      syncAutoStart();
       UpdateModel m = updateModel();
       key = updateKey(m);
       if (!dashForce && key == dashDrawn) return;
@@ -1438,6 +1477,10 @@ struct App {
     if (!drawn) {
       DashModel m = dashModel();
       key = dashKey(m);
+      if (handLogRev != gripHandRev()) {
+        handLogRev = gripHandRev();
+        logf("hands on the page: from %s", gripHandFrom().c_str());
+      }
       if (!dashForce && key == dashDrawn) return;
       drawDashboard(dashCv, m, buttons);
     }
@@ -1454,6 +1497,7 @@ struct App {
       setStatus(std::string(id == "reset_left" ? "Left" : "Right") + " hand has no offset, so there's nothing to reset.");
     else if (id == "scope_game") setStatus("Start a game to save offsets for that game only.");
     else if (id == "lie_face") setStatus("Switch it on first.");
+    else if (id == "autostart_on" || id == "autostart_off") setStatus("SteamVR doesn't have UTMTFTM on its list. Install UTMTFTM again to add it.");
     else if (id == "lie_cm_m") setStatus("At the lower limit.");
     else if (id == "lie_cm_p") setStatus("At the upper limit.");
     else setStatus("Not available right now.");
@@ -1491,10 +1535,15 @@ struct App {
       if (id == "settings_restart" || id == "quit_restart") { askRestart(); dashForce = true; return; }
       if (id == "quit_close") { quit = true; logf("closed from the dashboard"); return; }
       if (id == "quit_stay") { page = beforeQuit; statusUntil = {}; dashForce = true; return; }
-      // Settings, behind the gear: the UI volume, saved for every game, and Restart and Close.
+      // Settings, behind the gear: the UI volume, saved for every game, Restart and Close, and starting with SteamVR.
       if (id == "settings_open") {
         page = DashPage::Settings;
         statusUntil = {};
+        dashForce = true;
+        return;
+      }
+      if (page == DashPage::Settings && hb->enabled && (id == "autostart_on" || id == "autostart_off")) {
+        setAutoStart(id == "autostart_on");
         dashForce = true;
         return;
       }
@@ -1693,7 +1742,8 @@ struct App {
   void startStep() {
     held = animating = movedOnce = false;
     planeValid = false;
-    if (handMeshFor != fit()) {
+    if (handMeshFor != fit() || handMeshRev != gripHandRev()) {
+      handMeshRev = gripHandRev();
       const V3* j = gripHandSkeleton(fit() == 0);
       std::copy(j, j + 31, joints);
       handMesh = gripHandMesh(fit() == 0);
@@ -2044,6 +2094,7 @@ struct App {
     auto t0 = Clock::now();
     ghost3d.clear();
     ghost3d.drawMesh(handMesh, W, plane, eyes, 2);
+    if (handMesh.p.empty()) ghost3d.drawMesh(anchorDot, translate(mid.x, mid.y, mid.z), plane, eyes, 2, 3.0f);  // no hand to show: where it is
     if (tether) ghost3d.drawTether(plane, eyes, 2, pos(controllerGrip), xfP(W, joints[1]));
     const auto t1 = Clock::now();
     present();
@@ -2301,9 +2352,12 @@ int main(int argc, char** argv) {
   if (install || uninstall) {
     auto A = vr::VRApplications();
     if (install) {
+      // It starts with SteamVR unless that's been switched off, here or in SteamVR's settings. Updating installs over the top,
+      // and mustn't switch it back on.
+      const bool keepOff = readAutoStart() == AutoStart::Off;
       auto r = A->AddApplicationManifest(manifest.c_str(), false);
-      auto r2 = A->SetApplicationAutoLaunch("utmtftm.overlay", true);
-      logf("install: AddApplicationManifest=%d SetAutoLaunch=%d", (int)r, (int)r2);
+      auto r2 = A->SetApplicationAutoLaunch(kAppKey, !keepOff);
+      logf("install: AddApplicationManifest=%d SetAutoLaunch(%s)=%d", (int)r, keepOff ? "off, as it was" : "on", (int)r2);
     } else {
       // Lying-down mode left the play space turned (a crash): level it while there's still a program to.
       Store left;
@@ -2345,8 +2399,8 @@ int main(int argc, char** argv) {
     return 0;
   }
 
-  if (vr::VRApplications()->IsApplicationInstalled("utmtftm.overlay"))
-    vr::VRApplications()->IdentifyApplication(platform::currentPid(), "utmtftm.overlay");
+  if (vr::VRApplications()->IsApplicationInstalled(kAppKey))
+    vr::VRApplications()->IdentifyApplication(platform::currentPid(), kAppKey);
 
   signal(SIGTERM, onSignal);
   signal(SIGINT, onSignal);

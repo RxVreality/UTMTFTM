@@ -2,7 +2,9 @@
 
 #include <json/json.h>
 
+#include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
@@ -10,6 +12,7 @@
 #include <map>
 #include <memory>
 
+#include "handcheck.h"
 #include "handskin.h"
 #include "platform.h"
 
@@ -219,8 +222,14 @@ bool loadModel(const std::string& dir, Model& m) {
   return true;
 }
 
-const Model* model(const std::string& dir) {
+std::map<std::string, std::unique_ptr<Model>>& modelCache() {
   static std::map<std::string, std::unique_ptr<Model>> cache;
+  return cache;
+}
+void forgetModel(const std::string& dir) { modelCache().erase(dir); }
+
+const Model* model(const std::string& dir) {
+  auto& cache = modelCache();
   auto it = cache.find(dir);
   if (it != cache.end()) return it->second.get();
   auto m = std::make_unique<Model>();
@@ -246,34 +255,78 @@ void sampleKeys(const std::vector<std::array<float, N>>& keys, float curl, float
 struct BuiltHand {
   Mesh mesh;
   V3 joints[31];
+  std::string from;  // "" while there's no hand to draw
+  std::string why;   // and what's missing
 };
 
-BuiltHand buildGripHand(bool left) {
+BuiltHand buildGripHand(const std::string& dir, bool left) {
   BuiltHand h;
-  std::string dir = platform::steamvrDir();
+  const auto none = [&](const std::string& why) {
+    BuiltHand e;
+    gripHandJoints(left, e.joints);  // where a hand would be, for placing one without seeing it
+    e.why = why;
+    return e;
+  };
+  if (!posedRightGlove(dir, kGripCurl, h.mesh, h.joints)) return none("no hand files that can be read in " + dir);
+  // The bones are checked before the skin goes on: a skin round bones at the wrong scale would need gigabytes.
+  std::string wrong = bonesProblem(h.joints);
   M seat;
-  if (posedRightGlove(dir, kGripCurl, h.mesh, h.joints) && handInGrip(dir, left, seat)) {
-    if (h.mesh.p.empty()) {  // bones but no glove: the same pose, with a skin of our own
-      static const Mesh skin = handSkin(h.joints);
-      h.mesh = skin;
-    }
+  if (!wrong.empty() || !handInGrip(dir, left, seat)) return none("the bones in SteamVR's files don't make a hand: " + wrong);
+  if (left) mirrorHand(h.mesh, h.joints);
+  V3 seated[31];
+  for (int i = 0; i < 31; ++i) seated[i] = xfP(seat, h.joints[i]);
+  wrong = gripBonesProblem(seated, left);
+  if (!wrong.empty()) return none("the bones in SteamVR's files don't make a hand: " + wrong);
+  std::string from = "SteamVR's glove";
+  if (h.mesh.p.empty()) {  // bones but no glove: the same pose, with a skin of our own
     if (left) mirrorHand(h.mesh, h.joints);
-    for (auto& p : h.mesh.p) p = xfP(seat, p);
-    for (auto& n : h.mesh.n) n = norm(xfN(seat, n));
-    for (auto& j : h.joints) j = xfP(seat, j);
-    return h;
+    static std::map<std::string, Mesh> skins;  // both hands wear the same one
+    auto it = skins.find(dir);
+    if (it == skins.end()) it = skins.emplace(dir, handSkin(h.joints)).first;
+    h.mesh = it->second;
+    if (left) mirrorHand(h.mesh, h.joints);
+    from = "SteamVR's hand bones, with our own skin";
   }
-  // SteamVR's hand files can't be read at all.
-  gripHandJoints(left, h.joints);
-  h.mesh = buildHand(left);
+  for (auto& p : h.mesh.p) p = xfP(seat, p);
+  for (auto& n : h.mesh.n) n = norm(xfN(seat, n));
+  std::copy(seated, seated + 31, h.joints);
+  wrong = gripHandProblem(h.mesh, h.joints, left);
+  if (!wrong.empty()) return none("the hand in SteamVR's files looks wrong: " + wrong);
+  h.from = from;
   return h;
 }
 
-const BuiltHand& gripHand(bool left) {
-  static const BuiltHand hands[2] = {buildGripHand(true), buildGripHand(false)};
-  return hands[left ? 0 : 1];
+BuiltHand g_hands[2];
+bool g_handsTried = false;
+int g_handsRev = 0;
+std::chrono::steady_clock::time_point g_handsNext;
+
+}  // namespace
+
+int gripHandRev() {
+  const auto now = std::chrono::steady_clock::now();
+  if (!g_hands[0].from.empty() || (g_handsTried && now < g_handsNext)) return g_handsRev;
+  // SteamVR's files can turn up later, say while it's updating, so keep looking. A look that fails costs almost nothing.
+  const std::string dir = platform::steamvrDir();
+  forgetModel(dir);
+  BuiltHand l = buildGripHand(dir, true), r = buildGripHand(dir, false);
+  if (l.from.empty() || r.from.empty()) {  // both or neither
+    const std::string why = l.from.empty() ? l.why : r.why;
+    for (bool left : {true, false}) { BuiltHand& h = left ? l : r; h = BuiltHand{}; gripHandJoints(left, h.joints); h.why = why; }
+  }
+  if (!g_handsTried || !l.from.empty()) ++g_handsRev;
+  g_hands[0] = std::move(l);
+  g_hands[1] = std::move(r);
+  g_handsTried = true;
+  g_handsNext = now + std::chrono::seconds(3);
+  return g_handsRev;
 }
 
+namespace {
+const BuiltHand& gripHand(bool left) {
+  gripHandRev();
+  return g_hands[left ? 0 : 1];
+}
 }  // namespace
 
 bool posedRightGlove(const std::string& dir, const Curl& c, Mesh& out, V3 joints[31], std::vector<uint8_t>* vertexFinger) {
@@ -364,5 +417,17 @@ bool handInGrip(const std::string& dir, bool left, M& out) {
 
 const Mesh& gripHandMesh(bool left) { return gripHand(left).mesh; }
 const V3* gripHandSkeleton(bool left) { return gripHand(left).joints; }
+std::string gripHandFrom() {
+  const BuiltHand& h = gripHand(true);
+  return h.from.empty() ? "nowhere, so none is shown: " + h.why : h.from;
+}
+
+std::string gripHandFromFiles(const std::string& dir, bool left, Mesh& mesh, V3 joints[31], std::string* why) {
+  BuiltHand h = buildGripHand(dir, left);
+  mesh = std::move(h.mesh);
+  std::copy(h.joints, h.joints + 31, joints);
+  if (why) *why = h.why;
+  return h.from;
+}
 
 }  // namespace fh

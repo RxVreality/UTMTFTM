@@ -17,6 +17,7 @@
 #include "fixture_steamvr.h"
 #include "model_files.h"
 #include "platform.h"
+#include "readme_pictures.h"
 
 using namespace fh;
 using namespace fh::bind;
@@ -2945,6 +2946,7 @@ static void noteDocsPicture(const fs::path& pic) {
   fs::create_directories(made, ec);
   fs::copy_file(pic, made / pic.filename(), fs::copy_options::overwrite_existing, ec);
   check(!ec, "a copy of " + pic.filename().u8string() + " is kept in build\\docs-made: " + ec.message());
+  check(listReadmePicture(pic), pic.filename().u8string() + " goes on tests\\readme_pictures.txt");
 }
 
 static void writeDocsPictures(const std::string& out, const std::string& docs) {

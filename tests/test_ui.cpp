@@ -12,6 +12,7 @@
 #include "objload.h"
 #include "placement.h"
 #include "platform.h"
+#include "readme_pictures.h"
 #include "ui.h"
 
 using namespace fh;
@@ -42,9 +43,13 @@ static int useFrameController() {
 // wrapped round the grey test ball below instead of a controller. Now it's only drawn here, with the real Frame controller,
 // and a copy goes into build\docs-made, which the push script checks every docs\ picture against.
 static void writeDocsDashboard(const std::string& docs, const DashModel& m, int realHands) {
-  if (realHands != 2) {
+  Mesh handMesh[2];
+  V3 handBones[2][31];
+  bool noHand = false;
+  for (int left = 0; left < 2; ++left) noHand |= gripHandFromFiles(platform::steamvrDir(), left != 0, handMesh[left], handBones[left]).empty();
+  if (realHands != 2 || noHand) {
     ++fails;
-    printf("FAIL: the README's Hands picture needs SteamVR's Frame controller files (%s); not written\n", platform::steamvrDir().c_str());
+    printf("FAIL: the README's Hands picture needs SteamVR's Frame controller and hand files (%s); not written\n", platform::steamvrDir().c_str());
     return;
   }
   const Accent was = accent();
@@ -64,6 +69,7 @@ static void writeDocsDashboard(const std::string& docs, const DashModel& m, int 
   fs::create_directories(made, ec);
   fs::copy_file(pic, made / "dashboard.png", fs::copy_options::overwrite_existing, ec);
   CHECK(!ec && fs::exists(pic));
+  CHECK(listReadmePicture(pic));
 }
 
 int main(int argc, char** argv) {
@@ -72,6 +78,7 @@ int main(int argc, char** argv) {
 
   const std::string docs = argc > 2 ? argv[2] : "";  // test_ui <pictures> docs   also redraws the README's Hands picture
   const int realHands = useFrameController();
+  if (realHands != 2) printf("NOTE: SteamVR isn't on this machine, so the pictures below have a stand-in controller and no hands. Don't show them as the real app.\n");
 
   // text logic
   CHECK(friendlyOffset(Offset{}) == "No offset");
@@ -1138,6 +1145,7 @@ int main(int argc, char** argv) {
         const std::string game = live == LiveState::NoGame ? "" : longGame;
         for (const std::string& hov : {std::string(), std::string("quit_stay"), std::string("quit_restart"), std::string("quit_close"), std::string("close")}) {
           QuitModel m;
+          m.autoStart = hov == "quit_close" ? AutoStart::Off : hov == "close" ? AutoStart::Unknown : AutoStart::On;
           m.game = game;
           m.live = live;
           m.frame = !win;
@@ -1155,11 +1163,16 @@ int main(int argc, char** argv) {
           QuitModel other = m;
           other.hover = "x";
           CHECK(quitKey(other) != quitKey(m));
+          other = m;
+          other.autoStart = m.autoStart == AutoStart::Off ? AutoStart::On : AutoStart::Off;
+          CHECK(quitKey(other) != quitKey(m));
         }
         // the other pages, with the longest of everything
         {
           SettingsModel m;
           m.game = game; m.live = live; m.status = longStatus; m.statusGood = state == 1; m.uiVolume = 100;
+          m.frame = !win;
+          m.autoStart = AutoStart(state);  // Unknown, On and Off
           if (state == 2) m.hover = "settings_restart";
           Canvas cv(1200, 760);
           std::vector<Button> b;
@@ -1168,6 +1181,17 @@ int main(int argc, char** argv) {
           header(b, "long_settings");
           const Button again = find(b, "settings_restart"), shut = find(b, "settings_close");
           CHECK(again.w > 150 && shut.w == again.w && again.y == shut.y && again.x + again.w < shut.x);
+          const Button on = find(b, "autostart_on"), off = find(b, "autostart_off");
+          CHECK(on.w > 100 && off.w == on.w && on.y == off.y && on.y > again.y + again.h && on.y + on.h < 700);
+          CHECK(on.enabled == (state != 0) && off.enabled == (state != 0));
+          SettingsModel other = m;
+          other.autoStart = AutoStart((state + 1) % 3);
+          CHECK(settingsKey(other) != settingsKey(m));
+          if (state) {  // and as it usually looks, with nothing just tapped
+            m.game = "The Light Brigade: Definitive Edition"; m.status.clear(); m.hover.clear();
+            drawSettings(cv, m, b);
+            cv.savePNG(out + "/settings_autostart" + kind + (state == 1 ? "_on" : "_off") + ".png");
+          }
         }
         for (int kindOf = 0; kindOf <= 3; ++kindOf) {
           DashModel m;
@@ -1199,6 +1223,7 @@ int main(int argc, char** argv) {
           UpdateModel u;
           u.game = game; u.live = live; u.current = "0.10.10-close-test1"; u.latest = "0.10.11"; u.windows = win; u.needed = bad;
           u.why = longStatus; u.summary = longStatus + " " + longStatus; if (bad) u.error = longStatus;
+          u.autoStart = bad ? AutoStart::Off : AutoStart::On;
           Canvas cu(1200, 760);
           drawUpdate(cu, u, b);
           cu.savePNG(out + "/long_update" + kind + std::to_string(state) + std::to_string(bad) + ".png");

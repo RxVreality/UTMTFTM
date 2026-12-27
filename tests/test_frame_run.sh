@@ -22,6 +22,7 @@ RUNTIME="$WORK/steamvr"
 export UTMTFTM_STEAMVR="$RUNTIME"
 export FAKE_STEAMVR_LOG="$OUT/steamvr.log"
 export FAKE_STEAMVR_SHOTS="$OUT"
+export FAKE_STEAMVR_APPS="$WORK/apps-list"  # whether UTMTFTM is on SteamVR's list, and starts with it
 unset XDG_CONFIG_HOME XDG_DATA_HOME
 rm -f "$FAKE_STEAMVR_LOG"
 APP="$HOME/.local/share/UTMTFTM/app"
@@ -58,7 +59,7 @@ expect "the + menu entry is installed" "grep -q 'Exec=$APP/open-utmtftm.sh' '$HO
 expect "no placeholder is left in the manifest" "! grep -q '@APP@' '$APP/utmtftm.vrmanifest'"
 expect "the driver was added with vrpathreg" "grep -q 'vrpathreg adddriver $APP/driver' '$FAKE_STEAMVR_LOG'"
 expect "the manifest was added to SteamVR" "grep -q 'AddApplicationManifest $APP/utmtftm.vrmanifest' '$FAKE_STEAMVR_LOG'"
-expect "it was set to start with SteamVR" "grep -q 'SetApplicationAutoLaunch utmtftm.overlay 1' '$FAKE_STEAMVR_LOG'"
+expect "it was set to start with SteamVR" "grep -q 'SetApplicationAutoLaunch utmtftm.overlay 1' '$FAKE_STEAMVR_LOG' && grep -q 1 '$FAKE_STEAMVR_APPS'"
 
 echo "--- the add-on switched off"
 : > "$FAKE_STEAMVR_LOG"
@@ -186,10 +187,25 @@ echo "--- no stick drift on the Frame"
 expect "the Frame's driver never looked for sticks to fix" "! grep -q 'stick drift' '$DATA/driver.log'"
 expect "and the program never saved a stick check" "[ ! -e '$DATA/drift.json' ]"
 
+echo "--- start with SteamVR"
+: > "$FAKE_STEAMVR_LOG"
+sh "$WORK/unpack/UTMTFTM/install.sh" --no-restart >/dev/null
+expect "updating leaves it starting with SteamVR" "grep -q 1 '$FAKE_STEAMVR_APPS'"
+: > "$FAKE_STEAMVR_LOG"
+mkdir -p "$OUT/autostart"
+FAKE_STEAMVR_SHOTS="$OUT/autostart" FAKE_STEAMVR_SCENARIO=autostart timeout 60 "$APP/utmtftm" 2>"$OUT/stderr-autostart.txt"
+code=$?
+cat "$FAKE_STEAMVR_LOG"
+cp "$FAKE_STEAMVR_LOG" "$OUT/autostart.log"
+expect "the program ran and quit cleanly (exit $code)" "[ $code -eq 0 ]"
+expect "every check inside the run passed" "grep -q 'RESULT PASS' '$FAKE_STEAMVR_LOG'"
+expect "it's left switched off" "grep -q 0 '$FAKE_STEAMVR_APPS'"
+
 echo "--- updating over the top"
 : > "$FAKE_STEAMVR_LOG"
 sh "$WORK/unpack/UTMTFTM/install.sh" --no-restart >/dev/null
 expect "installing again works" "[ $? -eq 0 ]"
+expect "and leaves it switched off, as chosen" "grep -q 0 '$FAKE_STEAMVR_APPS' && ! grep -q 'SetApplicationAutoLaunch utmtftm.overlay 1' '$FAKE_STEAMVR_LOG'"
 expect "installing again keeps saved offsets" "grep -q 'steam.app.12345' '$DATA/profiles.json'"
 
 echo "--- removing"
@@ -203,6 +219,7 @@ expect "the + menu entry's gone" "[ ! -e '$HOME/.local/share/applications/utmtft
 expect "saved offsets stay by default" "[ -f '$DATA/profiles.json' ]"
 
 sh "$WORK/unpack/UTMTFTM/install.sh" --no-restart >/dev/null
+expect "a fresh install starts with SteamVR again" "grep -q 1 '$FAKE_STEAMVR_APPS'"
 sh "$APP/uninstall.sh" --no-restart --purge >/dev/null
 expect "--purge removes the saved offsets too" "[ ! -e '$DATA' ]"
 

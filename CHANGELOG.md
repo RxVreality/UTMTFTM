@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.10
+
+New:
+
+- **Start with SteamVR**, in Settings (the gear beside Close). Set it to **Off** and UTMTFTM stays closed until you open it. SteamVR already had this switch in its own settings, but few people found it there. It's the same one, so either place changes it.
+- On Windows the installer puts UTMTFTM in the Start menu, so you can open it by hand. Before, the only way back after **Close** was restarting SteamVR.
+
+Changed:
+
+- Updating no longer switches starting with SteamVR back on if you had turned it off.
+- **No stand-in hands.** If SteamVR's hand model can't be found or read, the Hands page used to draw a rough hand of its own. Now it shows only the controller and says it's looking for SteamVR's hand model, and the hands come in by themselves once it's there.
+
 ## 0.6.9
 
 New:

@@ -107,7 +107,7 @@ Function .onInit
     Call WaitForSteamVR
     Goto done
   inplace:
-    StrCpy $Finish "UTMTFTM ${VERSION} is in, next to the one SteamVR is using now. Restart SteamVR when you're ready, and ${VERSION} starts with it.$\r$\n$\r$\nYour settings, layouts and macros stay as they are."
+    StrCpy $Finish "UTMTFTM ${VERSION} is in, next to the one SteamVR is using now. Restart SteamVR when you're ready, and you'll have ${VERSION}.$\r$\n$\r$\nYour settings, layouts and macros stay as they are."
   done:
 FunctionEnd
 
@@ -157,6 +157,8 @@ Section
 
   StrCpy $0 "0"
   StrCmp $NoRegister "1" registered
+    ; For opening it by hand: after Close, or with Start with SteamVR switched off in its Settings.
+    CreateShortcut "$SMPROGRAMS\UTMTFTM.lnk" "$INSTDIR\utmtftm.exe" "--open" "$INSTDIR\uninstall.exe" 0
     ExecWait '"$INSTDIR\utmtftm.exe" --install' $0
   registered:
   ; --install starts SteamVR's server to register with it. SteamVR was closed when we began, so that copy can go. Not when
@@ -176,6 +178,7 @@ Section "Uninstall"
   nsExec::Exec 'taskkill /f /im vrserver.exe'
   Pop $0
   RMDir /r "$INSTDIR"
+  Delete "$SMPROGRAMS\UTMTFTM.lnk"
   DeleteRegKey HKCU "${ARP}"
   MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Delete your saved hand offsets too?" /SD IDNO IDNO keep
     RMDir /r "$LOCALAPPDATA\UTMTFTM"

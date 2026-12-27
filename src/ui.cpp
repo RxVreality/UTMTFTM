@@ -465,8 +465,8 @@ void setControllerModel(bool left, const Mesh& inDeviceFrame, const M& gripFromR
 }
 
 static const Mesh& controllerModel(bool left) {
-  static const Mesh generic = buildController();
-  return g_controllerSet[left ? 0 : 1] ? g_controller[left ? 0 : 1] : generic;
+  static const Mesh generic[2] = {buildController(true), buildController(false)};
+  return g_controllerSet[left ? 0 : 1] ? g_controller[left ? 0 : 1] : generic[left ? 0 : 1];
 }
 
 void drawHandPreview(Canvas& cv, double x, double y, double size, bool left, const Offset& applied,
@@ -475,7 +475,7 @@ void drawHandPreview(Canvas& cv, double x, double y, double size, bool left, con
   struct Cached { std::string key; cairo_surface_t* img = nullptr; };
   static Cached cache[2];
   char kb[512];
-  snprintf(kb, sizeof kb, "%d|%d|%.5f,%.5f,%.5f,%.3f,%.3f,%.3f|%.5f,%.5f,%.5f,%.3f,%.3f,%.3f|%.3f,%.3f,%.3f", S, g_controllerRev,
+  snprintf(kb, sizeof kb, "%d|%d|%d|%.5f,%.5f,%.5f,%.3f,%.3f,%.3f|%.5f,%.5f,%.5f,%.3f,%.3f,%.3f|%.3f,%.3f,%.3f", S, g_controllerRev, gripHandRev(),
            applied.pos[0], applied.pos[1], applied.pos[2], applied.rot[0], applied.rot[1], applied.rot[2],
            ghostBase.pos[0], ghostBase.pos[1], ghostBase.pos[2], ghostBase.rot[0], ghostBase.rot[1], ghostBase.rot[2], r, g, b);
   Cached& ce = cache[left ? 0 : 1];
@@ -492,7 +492,8 @@ void drawHandPreview(Canvas& cv, double x, double y, double size, bool left, con
   }
   const Mesh& controller = controllerModel(left);
   const Mesh& hand = gripHandMesh(left);
-  bool moved = !applied.zero();
+  const bool noHand = hand.p.empty();  // SteamVR's hand hasn't been found (yet): only the controller, and it says so
+  bool moved = !applied.zero() && !noHand;
   // Your own view of your own hand: the camera sits behind the wrist and above it, looking down over the back of
   // the hand, so the wrist end is nearest and the knuckles and trigger point away. The long lens keeps the wrist
   // from ballooning. Grey = where the game puts the hand, coloured = where yours goes. With no offset there's only the one.
@@ -524,7 +525,7 @@ void drawHandPreview(Canvas& cv, double x, double y, double size, bool left, con
     u0 = std::min(u0, u); u1 = std::max(u1, u); v0 = std::min(v0, v); v1 = std::max(v1, v);
   }
   V3 c2 = centre + X * ((u0 + u1) * 0.5f) + Y * ((v0 + v1) * 0.5f);
-  float span = std::max(u1 - u0, v1 - v0) * 1.08f;
+  float span = std::max(u1 - u0, v1 - v0) * (noHand ? 1.5f : 1.08f);  // smaller by itself, clear of the words under it
   GhostRenderer::Plane pl{c2, X, Y, N, span};
   V3 eyes[1] = {cam};
 
@@ -572,6 +573,11 @@ void drawHandPreview(Canvas& cv, double x, double y, double size, bool left, con
       o[2] = uint8_t(std::min(1.f, sum[0] / kN) * 255); o[3] = uint8_t(std::min(1.f, sum[3] / kN) * 255);
     }
   cairo_surface_mark_dirty(img);
+  if (noHand) {
+    cairo_t* ic = cairo_create(img);
+    text(ic, S / 2.0, S - 14, 15, "Looking for SteamVR's hand model", false, DIM, 1, 1, S - 16);
+    cairo_destroy(ic);
+  }
   cairo_t* c = cv.c;
   cairo_save(c);
   cairo_rectangle(c, x, y, size, size);
@@ -693,7 +699,7 @@ std::string dashKey(const DashModel& m) {
     }
     k += "|" + std::to_string((int)cd.badge) + std::to_string(cd.ghostMatched);
   }
-  k += "|fx:" + m.hover + "," + m.down + "|" + std::to_string(m.statusGood) + std::to_string(m.fine) + std::to_string(m.fineBig) + m.hint;
+  k += "|fx:" + m.hover + "," + m.down + "|" + std::to_string(m.statusGood) + std::to_string(m.fine) + std::to_string(m.fineBig) + m.hint + "|hands" + std::to_string(gripHandRev());
   return k;
 }
 
@@ -2472,7 +2478,7 @@ void drawIcon(Canvas& cv, Accent a) {
 // ---------------------------------------------------------------- the Update page
 std::string updateKey(const UpdateModel& m) {
   return m.game + "|" + std::to_string(int(m.live)) + "|" + m.current + "|" + m.latest + "|" +
-         std::to_string(m.needed) + m.why + "|" + std::to_string(int(m.step)) + std::to_string(m.windows) + "|" + m.error + "|fx:" + m.hover + "," + m.down;
+         std::to_string(m.needed) + m.why + "|" + std::to_string(int(m.step)) + std::to_string(m.windows) + std::to_string(int(m.autoStart)) + "|" + m.error + "|fx:" + m.hover + "," + m.down;
 }
 
 // Words broken into lines that fit, at most a few of them, the last one cut short if there's more.
@@ -2503,6 +2509,7 @@ void drawUpdate(Canvas& cv, const UpdateModel& m, std::vector<Button>& btn) {
 
   const bool done = m.step == UpdateModel::Installed;
   const std::string setup = "UTMTFTM-Setup-" + m.latest + ".exe";
+  const std::string load = m.autoStart == AutoStart::Off ? "Restart SteamVR when ready, then open UTMTFTM " + m.latest + "." : "Restart SteamVR when ready, and " + m.latest + " loads with it.";
 
   // Windows, after the button: what to do on the desktop, in place of what's new.
   // Download hands the installer itself to the web browser, rather than the release's page.
@@ -2511,7 +2518,7 @@ void drawUpdate(Canvas& cv, const UpdateModel& m, std::vector<Button>& btn) {
     text(c, L, 164, 18, "Check the desktop. SteamVR's dashboard can show it too.", false, DIM, 1, 0, R - L);
     hline(c, L, R, 208);
     const std::string steps[3] = {"The web browser downloads " + setup + ".", "Open it and click through. SteamVR can stay open.",
-                                  "Restart SteamVR when ready, and " + m.latest + " loads with it."};
+                                  load};
     for (int i = 0; i < 3; ++i) {
       const double sy = 262 + i * 76.0;
       frame(c, L, sy - 34, 48, 48, SIGNAL_TEXT, 1, 2);
@@ -2537,7 +2544,7 @@ void drawUpdate(Canvas& cv, const UpdateModel& m, std::vector<Button>& btn) {
   }
 
   text(c, L, 138, 27, done ? "UTMTFTM " + m.latest + " is installed" : m.needed ? "Update UTMTFTM to keep it working" : "UTMTFTM " + m.latest + " is ready", true, PAPER);
-  text(c, L, 164, 18, done ? "It loads the next time SteamVR starts. Settings, layouts and macros are kept."
+  text(c, L, 164, 18, done ? "SteamVR uses it from its next start. Settings, layouts and macros are kept."
                       : m.windows ? "You have " + m.current + ". Settings, layouts and macros are kept."
                                   : "You have " + m.current + ". It takes about a minute. Settings, layouts and macros are kept.",
        false, DIM, 1, 0, R - L);
@@ -2559,7 +2566,7 @@ void drawUpdate(Canvas& cv, const UpdateModel& m, std::vector<Button>& btn) {
   hline(c, L, R, by - 16);
   if (done) {
     lamp(c, L, by + 22, 16, LIVE);
-    text(c, L + 32, by + 38, 22, "Restart SteamVR when ready, and " + m.latest + " loads with it.", true, PAPER, 1, 0, R - L - 290);
+    text(c, L + 32, by + 38, 22, load, true, PAPER, 1, 0, R - L - 290);
     button(c, btn, R - 240, by, 240, bh, "update_close", "Done", Outline);
   } else if (m.windows) {
     button(c, btn, L, by, 380, bh, "update_go", !m.error.empty() ? "Try again" : "Download", m.needed ? Danger : Primary);
@@ -2788,7 +2795,7 @@ void drawLie(Canvas& cv, const LieModel& m, std::vector<Button>& btn) {
 
 // ---------------------------------------------------------------- settings
 std::string settingsKey(const SettingsModel& m) {
-  return m.game + "|" + std::to_string(int(m.live)) + "|" + std::to_string(m.uiVolume) + "|" + m.status +
+  return m.game + "|" + std::to_string(int(m.live)) + "|" + std::to_string(m.uiVolume) + "|" + std::to_string(int(m.autoStart)) + "|" + m.status +
          std::to_string(m.statusGood) + "|" + updateNoteKey() + "|fx:" + m.hover + "," + m.down;
 }
 
@@ -2848,6 +2855,19 @@ void drawSettings(Canvas& cv, const SettingsModel& m, std::vector<Button>& btn) 
   button(c, btn, L, ay + 74, 220, 56, "settings_restart", "Restart", Outline);
   button(c, btn, L + 232, ay + 74, 220, 56, "settings_close", "Close", Outline);
 
+  // Whether SteamVR opens it, and what to do when it doesn't. People looked for this here rather than in SteamVR's settings.
+  const double sy = ay + 166;
+  const bool on = m.autoStart == AutoStart::On, known = m.autoStart != AutoStart::Unknown;
+  hline(c, L, R, sy - 18, LINE);
+  caps(c, L, sy + 24, 19, "Start with SteamVR", PAPER, 1, 0, 1.6);
+  text(c, L, sy + 52, 17, !known ? "SteamVR doesn't have UTMTFTM on its list, so it can't open it by itself. Installing UTMTFTM again adds it."
+                          : on ? "UTMTFTM opens by itself each time SteamVR starts."
+                               : "UTMTFTM stays closed until you open it. Until then, games don't get their hand offsets, macros or live button changes.",
+       false, DIM, 1, 0, R - L);
+  segments(c, btn, L, sy + 74, 300, 56, {{"autostart_on", "On", on, known}, {"autostart_off", "Off", known && !on, known}});
+  text(c, L + 330, sy + 97, 17, "To open it yourself:", false, DIM, 1, 0, R - L - 330);
+  text(c, L + 330, sy + 121, 17, m.frame ? "tap + on the dashboard's bar and choose UTMTFTM." : "choose UTMTFTM in the Windows Start menu, or run utmtftm.exe.", false, DIM, 1, 0, R - L - 330);
+
   hline(c, L, R, 700);
   const double baseY = 734;
   if (!m.status.empty()) {
@@ -2865,7 +2885,7 @@ void drawSettings(Canvas& cv, const SettingsModel& m, std::vector<Button>& btn) 
 
 // ---------------------------------------------------------------- close or restart
 std::string quitKey(const QuitModel& m) {
-  return "quit|" + m.game + "|" + std::to_string(int(m.live)) + std::to_string(m.frame) + "|" + m.status + "|fx:" + m.hover + "," + m.down;
+  return "quit|" + m.game + "|" + std::to_string(int(m.live)) + std::to_string(m.frame) + std::to_string(int(m.autoStart)) + "|" + m.status + "|fx:" + m.hover + "," + m.down;
 }
 
 void drawQuit(Canvas& cv, const QuitModel& m, std::vector<Button>& btn) {
@@ -2896,12 +2916,9 @@ void drawQuit(Canvas& cv, const QuitModel& m, std::vector<Button>& btn) {
   hline(c, L, R, 330, LINE);
 
   caps(c, L, 368, 19, "To open it again", PAPER, 1, 0, 1.6);
-  if (m.frame) {
-    text(c, L, 398, 20, "Tap + on the dashboard's bar and choose UTMTFTM.", false, PAPER, 1, 0, R - L);
-    text(c, L, 426, 20, "It also starts by itself the next time SteamVR starts.", false, PAPER, 1, 0, R - L);
-  } else {
-    text(c, L, 398, 20, "Restart SteamVR. UTMTFTM starts with it.", false, PAPER, 1, 0, R - L);
-  }
+  text(c, L, 398, 20, m.frame ? "Tap + on the dashboard's bar and choose UTMTFTM." : "Choose UTMTFTM in the Windows Start menu, or run utmtftm.exe.", false, PAPER, 1, 0, R - L);
+  if (m.autoStart == AutoStart::On) text(c, L, 426, 20, "It also starts by itself the next time SteamVR starts.", false, PAPER, 1, 0, R - L);
+  else if (m.autoStart == AutoStart::Off) text(c, L, 426, 20, "It won't start by itself: Start with SteamVR is off in Settings.", false, PAPER, 1, 0, R - L);
   hline(c, L, R, 454, LINE);
 
   // Three the same size, with Restart and Close next to each other.

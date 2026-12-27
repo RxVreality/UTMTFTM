@@ -82,8 +82,8 @@ It installs into your home folder without sudo, then restarts SteamVR to load th
 
 UTMTFTM checks GitHub for a newer release at start and every six hours. When there is one, the line along the bottom of the page says so, with an **Update** button.
 
-- **Windows:** the Update page hands the installer to your web browser and you open it yourself, like the first time. SteamVR can stay open: the new version goes in beside the running one and starts with SteamVR next time. UTMTFTM never downloads or runs an installer on its own. 0.6.1 did that out of sight, and an antivirus flagged it.
-- **Steam Frame:** the button downloads the new version, checks it matches the file on the release page byte for byte, and installs it while you play. It starts the next time SteamVR does.
+- **Windows:** the Update page hands the installer to your web browser and you open it yourself, like the first time. SteamVR can stay open: the new version goes in beside the running one, and SteamVR uses it from its next start. UTMTFTM never downloads or runs an installer on its own. 0.6.1 did that out of sight, and an antivirus flagged it.
+- **Steam Frame:** the button downloads the new version, checks it matches the file on the release page byte for byte, and installs it while you play. SteamVR uses it from its next start.
 
 Offsets, layouts, combos and macros are kept either way. If a SteamVR update breaks a version and a fixed one is out, the line turns red and says so.
 
@@ -97,7 +97,9 @@ The check is one request to GitHub's public API, the same as opening the release
 
 While it's closed, the hand offsets in use stay on in whatever you play next, until SteamVR restarts. Macros, live button changes and lying down stop.
 
-To open it again on a Frame, tap **+** on the dashboard's bar and choose UTMTFTM. On Windows, restart SteamVR. It also starts by itself whenever SteamVR does.
+To open it again on a Frame, tap **+** on the dashboard's bar and choose UTMTFTM. On Windows, choose UTMTFTM in the Start menu, or run `utmtftm.exe` if you used the zip.
+
+It also starts by itself whenever SteamVR does. To stop that, open Settings (the gear) and set **Start with SteamVR** to **Off**. Then it stays closed until you open it, and until you do, games don't get their hand offsets, macros or live button changes. Updating keeps whichever you chose. It's the same switch as the one in SteamVR's own settings, so it doesn't matter which one you use.
 
 SteamVR 2.1 and later can also show its own close button on the bar under UTMTFTM's page, as it does for Desktop and games. That one closes it the same way. I've used it on the Frame. On Windows SteamVR accepts it, but I haven't seen it in a headset yet. An older SteamVR doesn't have it, and the Close in the header is the only one.
 

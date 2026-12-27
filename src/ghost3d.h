@@ -119,61 +119,26 @@ inline void addEllipsoid(Mesh& m, V3 c, V3 r, V3 palmDir, int lat = 12, int lon 
     }
 }
 
-// A hand closed around a controller handle, in the OpenXR grip frame:
-// handle along Z (-Z = forward out of the fist), +Y up. Left palm faces +X (right palm -X).
-inline Mesh buildHand(bool left) {
-  Mesh m;
-  float sx = left ? 1.f : -1.f;  // mirror for the right hand
-  V3 palmDir{sx, 0, 0};
-  auto P = [&](float x, float y, float z) { return V3{x * sx, y, z}; };
-  // back of the hand: a flattened slab beside the handle, knuckle row at the top
-  addEllipsoid(m, P(-0.037f, 0.002f, 0.000f), {0.0150f, 0.040f, 0.046f}, palmDir);
-  // heel of the palm, wrapping a little toward the handle
-  addEllipsoid(m, P(-0.024f, -0.026f, 0.012f), {0.014f, 0.020f, 0.030f}, palmDir);
-  // four fingers wrap the handle; index (front, -Z) is more open and rests on the trigger
-  const float zs[4] = {-0.0285f, -0.0095f, 0.0095f, 0.0270f};
-  const float rr[4] = {0.0102f, 0.0106f, 0.0100f, 0.0088f};
-  const float curlEnd[4] = {165.f, 200.f, 205.f, 210.f};   // degrees around the handle
-  const float reach[4] = {0.032f, 0.031f, 0.030f, 0.027f};  // finger radius around the handle axis
-  const float tilt[4] = {-0.006f, -0.001f, 0.002f, 0.005f}; // fingers fan slightly along Z
-  for (int f = 0; f < 4; ++f) {
-    std::vector<V3> pts;
-    std::vector<float> rad;
-    const int N = 11;
-    for (int k = 0; k < N; ++k) {
-      float t = (float)k / (N - 1);
-      float ang = (40.f + (curlEnd[f] - 40.f) * t) * 3.1415927f / 180.f;
-      float rr2 = reach[f] * (1.0f - 0.10f * t);
-      pts.push_back(P(-std::cos(ang) * rr2, std::sin(ang) * rr2 + 0.004f, zs[f] + tilt[f] * t));
-      rad.push_back(rr[f] * (1.0f - 0.18f * t));
-    }
-    pts.insert(pts.begin(), P(-0.040f, 0.032f, zs[f] * 0.95f));  // knuckle on the back of the hand
-    rad.insert(rad.begin(), rr[f] * 1.08f);
-    addTube(m, pts, rad, palmDir);
-  }
-  // thumb: from the heel of the palm, up and over the top-front of the handle
-  {
-    std::vector<V3> pts = {P(-0.028f, -0.012f, -0.026f), P(-0.020f, 0.014f, -0.046f), P(-0.004f, 0.030f, -0.054f),
-                           P(0.012f, 0.034f, -0.050f), P(0.022f, 0.030f, -0.042f)};
-    addTube(m, pts, {0.0135f, 0.0118f, 0.0104f, 0.0094f, 0.0085f}, palmDir);
-  }
-  // wrist, toward the forearm (back and down)
-  addTube(m, {P(-0.032f, -0.034f, 0.026f), P(-0.036f, -0.062f, 0.060f)}, {0.022f, 0.023f}, palmDir);
-  return m;
-}
-
 inline Mesh buildSphere(float r, int lat = 20, int lon = 32) {
   Mesh m;
   addEllipsoid(m, {0, 0, 0}, {r, r, r}, {0, 0, 0}, lat, lon);
   return m;
 }
 
-// A generic controller in the grip frame: handle along Z through the palm, tracking head above the thumb.
-inline Mesh buildController() {
+// A generic controller in the grip frame, shown until SteamVR says which one it is: a handle along Z through the palm, and
+// a round face on the thumb's side of it with a stick and two buttons, leaning to the side away from the palm.
+inline Mesh buildController(bool left) {
   Mesh m;
-  V3 none{0, 0, 0};
-  addTube(m, {{0, -0.004f, 0.050f}, {0, 0.000f, 0.000f}, {0, 0.006f, -0.045f}}, {0.016f, 0.018f, 0.017f}, none, 14);
-  addEllipsoid(m, {0, 0.018f, -0.070f}, {0.030f, 0.016f, 0.034f}, none, 10, 16);
+  const V3 none{0, 0, 0};
+  const float side = left ? 1.f : -1.f;  // away from the palm
+  addTube(m, {{0, -0.004f, 0.050f}, {0, 0.000f, 0.000f}, {0.004f * side, 0.006f, -0.040f}}, {0.014f, 0.016f, 0.015f}, none, 20);
+  const size_t face = m.p.size();
+  addEllipsoid(m, {0, 0, 0}, {0.030f, 0.011f, 0.030f}, none, 24, 40);
+  addTube(m, {{0.008f * side, 0.006f, -0.008f}, {0.008f * side, 0.017f, -0.008f}}, {0.0045f, 0.0045f}, none, 16);
+  addEllipsoid(m, {0.008f * side, 0.019f, -0.008f}, {0.0085f, 0.0030f, 0.0085f}, none, 12, 24);
+  for (const V3& at : {V3{0.013f * side, 0.0085f, 0.012f}, V3{-0.004f * side, 0.0090f, 0.014f}}) addEllipsoid(m, at, {0.0048f, 0.0035f, 0.0048f}, none, 10, 20);
+  const M tilt = mul(translate(0.016f * side, 0.016f, -0.050f), rotX(-55));
+  for (size_t i = face; i < m.p.size(); ++i) { m.p[i] = xfP(tilt, m.p[i]); m.n[i] = xfN(tilt, m.n[i]); }
   return m;
 }
 
@@ -214,7 +179,8 @@ inline void gripHandJoints(bool left, V3 out[31]) {
   V3 target{left ? -0.030f : 0.030f, 0.0f, 0.0f};
   for (int i = 0; i < 31; ++i) out[i] = out[i] + (target - mid);
 }
-// A plain hand worked out from ordinary proportions, for when SteamVR's glove can't be read. It's written as the left
+// The bones of a plain hand worked out from ordinary proportions. It's never drawn: it says where a hand would be while
+// SteamVR's can't be read, and the tests use it. It's written as the left
 // hand: +Z runs wrist to fingers, +Y towards the thumb, and the palm faces -X. The right hand is its mirror image.
 // Joints go root, wrist, thumb (4), then index, middle, ring and little (5 each), then five copies near the tips.
 inline void restJoints(bool left, V3 out[31]) {

@@ -50,7 +50,10 @@ jobs:
       - name: Install it and run it against a simulated SteamVR
         run: sh tests/test_frame_run.sh build/release-frame/UTMTFTM-*-linux-arm64.tar.gz build/frame-run
 
+      # GitHub's storage for private repos fills up, and then these uploads fail although the build is fine. That only
+      # matters in the public repo, where the release is made from them: there a failed upload still fails the build.
       - uses: actions/upload-artifact@v4
+        continue-on-error: ${{ github.repository != 'RxVreality/UTMTFTM' }}
         with:
           name: utmtftm-frame
           path: |
@@ -61,6 +64,7 @@ jobs:
             build/release-frame/install-frame.sh
 
       - uses: actions/upload-artifact@v4
+        continue-on-error: ${{ github.repository != 'RxVreality/UTMTFTM' }}
         if: always()
         with:
           name: frame-screens
@@ -71,6 +75,7 @@ jobs:
 
       # Everything needed to run the same tests on a real headset.
       - uses: actions/upload-artifact@v4
+        continue-on-error: ${{ github.repository != 'RxVreality/UTMTFTM' }}
         with:
           name: frame-test-kit
           retention-days: 14

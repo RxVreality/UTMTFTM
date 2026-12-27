@@ -13,8 +13,11 @@
 //              checks what the game gets from the real driver before and after
 //   close_*    closes the program each way there is (close_normal is SteamVR quitting, for comparison) and checks it lets go of
 //              the driver the same way each time. close_old is a SteamVR too old for the close button under the page
+//   autostart  switches Start with SteamVR off and on in Settings and checks what SteamVR's told, and what Close says then
 //   restart_*  the two Restart buttons, and SIGUSR1, which does the same. The new copy it starts plays its own part: see scenarioRestarted
 // With FAKE_STEAMVR_ONE_COPY set to a file's name, that file stands for the dashboard tab, so two copies can see each other.
+// With FAKE_STEAMVR_APPS set to a file's name, SteamVR's list of apps is that file: it's there while UTMTFTM is on the list,
+// and holds 1 or 0 for whether it starts with SteamVR. Without it, UTMTFTM is on the list and starts.
 // Results go to FAKE_STEAMVR_LOG, and pictures of what it really sent as Vulkan textures go to FAKE_STEAMVR_SHOTS.
 //
 // The interfaces are C++ classes with hundreds of methods between them and only a few matter here, so each is a vtable
@@ -475,6 +478,19 @@ vr::EVRInputError inPoseNow(void*, vr::VRActionHandle_t, vr::ETrackingUniverseOr
 }
 
 // ---------------------------------------------------------------- IVRApplications
+std::atomic<int> g_autoLaunch{1};
+const char* appsFile() { return std::getenv("FAKE_STEAMVR_APPS"); }
+bool appInstalled(void*, const char*) { return !appsFile() || access(appsFile(), F_OK) == 0; }
+bool appGetAutoLaunch(void*, const char*) {
+  if (!appsFile()) return g_autoLaunch != 0;
+  std::ifstream in(appsFile());
+  int on = 0;
+  return (in >> on) && on;
+}
+void rememberAutoLaunch(bool on) {
+  g_autoLaunch = on;
+  if (appsFile()) std::ofstream(appsFile()) << (on ? 1 : 0) << "\n";
+}
 vr::EVRApplicationError appAddManifest(void*, const char* path, bool) {
   std::ifstream in(path);
   Json::Value v;
@@ -488,17 +504,20 @@ vr::EVRApplicationError appAddManifest(void*, const char* path, bool) {
   check(access(app["action_manifest_path"].asCString(), R_OK) == 0, "the manifest names the installed action file");
   check(access(app["image_path"].asCString(), R_OK) == 0, "the manifest names the installed icon");
   say("AddApplicationManifest %s", path);
+  if (!appInstalled(nullptr, "")) rememberAutoLaunch(false);  // SteamVR's own default for an app it hasn't seen
   return vr::VRApplicationError_None;
 }
 vr::EVRApplicationError appRemoveManifest(void*, const char* path) {
   say("RemoveApplicationManifest %s", path);
+  if (appsFile()) unlink(appsFile());
   return vr::VRApplicationError_None;
 }
 vr::EVRApplicationError appAutoLaunch(void*, const char* key, bool on) {
   say("SetApplicationAutoLaunch %s %d", key, on ? 1 : 0);
+  if (!appInstalled(nullptr, key)) return vr::VRApplicationError_UnknownApplication;
+  rememberAutoLaunch(on);
   return vr::VRApplicationError_None;
 }
-bool appInstalled(void*, const char*) { return true; }
 uint32_t appScenePid(void*) {
   std::lock_guard<std::mutex> lock(g.m);
   return g.scenePid;
@@ -652,6 +671,7 @@ void fillInterfaces() {
   FILL(g_apps, IVRApplications, AddApplicationManifest, appAddManifest);
   FILL(g_apps, IVRApplications, RemoveApplicationManifest, appRemoveManifest);
   FILL(g_apps, IVRApplications, SetApplicationAutoLaunch, appAutoLaunch);
+  FILL(g_apps, IVRApplications, GetApplicationAutoLaunch, appGetAutoLaunch);
   FILL(g_apps, IVRApplications, IsApplicationInstalled, appInstalled);
   FILL(g_apps, IVRApplications, GetCurrentSceneProcessId, appScenePid);
   FILL(g_apps, IVRApplications, GetApplicationKeyByProcessId, appKeyByPid);
@@ -1799,6 +1819,35 @@ void scenarioClosing() {
   say("RESULT %s (%d failures)", g_failures ? "FAIL" : "PASS", g_failures.load());
 }
 
+// The switch in Settings. It leaves it off, for test_frame_run.sh to update over.
+void scenarioAutoStart() {
+  startServer(true);
+  setScene(kGamePid);
+  wait(3500);
+  setPointing(kRight);
+  click("settings_open");
+  wait(600);
+  check(appGetAutoLaunch(nullptr, ""), "it starts with SteamVR to begin with");
+  clickSettings("autostart_off");
+  wait(600);
+  check(!appGetAutoLaunch(nullptr, ""), "Off tells SteamVR to stop opening it");
+  check(!g_dashDestroyed, "and it keeps running");
+  clickSettings("autostart_on");
+  wait(600);
+  check(appGetAutoLaunch(nullptr, ""), "On puts it back");
+  rememberAutoLaunch(false);  // switched off in SteamVR's own settings while the page is up
+  wait(2600);
+  clickSettings("autostart_on");
+  wait(600);
+  check(appGetAutoLaunch(nullptr, ""), "a change made in SteamVR's settings doesn't stop it either");
+  clickSettings("autostart_off");
+  wait(600);
+  clickSettings("settings_close");
+  wait(600);
+  check(!appGetAutoLaunch(nullptr, "") && !g_dashDestroyed, "the closing question is up, with it off");
+  finish();
+}
+
 // The copy a Restart button started.
 void scenarioRestarted() {
   startServer(true);
@@ -1837,6 +1886,7 @@ class ClientCore {
     if (type == vr::VRApplication_Overlay && g_scenarioName == "combos") g_scenario = std::thread(scenarioCombos);
     if (type == vr::VRApplication_Overlay && g_scenarioName == "recorded") g_scenario = std::thread(scenarioRecorded);
     if (type == vr::VRApplication_Overlay && g_scenarioName == "decaf") g_scenario = std::thread(scenarioDecaf);
+    if (type == vr::VRApplication_Overlay && g_scenarioName == "autostart") g_scenario = std::thread(scenarioAutoStart);
     if (type == vr::VRApplication_Overlay && g_scenarioName == "drift") g_scenario = std::thread(scenarioDrift);
     if (type == vr::VRApplication_Overlay && (g_scenarioName.rfind("close_", 0) == 0 || g_scenarioName.rfind("restart_", 0) == 0))
       g_scenario = std::thread(restartedFrom() ? scenarioRestarted : scenarioClosing);

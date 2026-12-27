@@ -97,6 +97,11 @@ struct UpdateNote {
 void setUpdateNote(const UpdateNote& n);  // every page shows it from its next draw
 std::string updateNoteKey();              // goes in each page's redraw key
 
+// Whether SteamVR opens UTMTFTM each time it starts. SteamVR keeps this itself (it's the same switch as Startup Overlay
+// Apps in its own settings), so it's asked rather than saved here. Unknown: SteamVR doesn't have UTMTFTM on its list, like
+// a copy run straight from a build folder.
+enum class AutoStart { Unknown, On, Off };
+
 struct UpdateModel {
   std::string game;
   LiveState live = LiveState::NoGame;
@@ -111,6 +116,7 @@ struct UpdateModel {
   // yourself, as the first time (15 November): a program that fetches an installer and runs it out of sight is what
   // antivirus programs warn about, and MMeNDtal got a Trojan warning on 0.6.1. The Frame still updates itself.
   bool windows = true;
+  AutoStart autoStart = AutoStart::On;  // off: the new version is opened by hand after SteamVR restarts, like this one
   std::string hover, down;
 };
 std::string updateKey(const UpdateModel& m);
@@ -122,6 +128,8 @@ struct SettingsModel {
   std::string game;
   LiveState live = LiveState::NoGame;
   int uiVolume = 0;  // 0 Off to 100 percent
+  AutoStart autoStart = AutoStart::On;
+  bool frame = false;  // as in QuitModel: how it's opened by hand
   std::string status;
   bool statusGood = false;
   std::string hover, down;
@@ -135,7 +143,8 @@ void drawSettings(Canvas& cv, const SettingsModel& m, std::vector<Button>& butto
 struct QuitModel {
   std::string game;
   LiveState live = LiveState::NoGame;
-  bool frame = false;  // the Steam Frame's own copy: it's in the dashboard's + menu there. On Windows it isn't
+  bool frame = false;  // the Steam Frame's own copy: it's in the dashboard's + menu there, and in the Start menu on Windows
+  AutoStart autoStart = AutoStart::On;
   std::string status;  // a restart that couldn't start, in words
   std::string hover, down;
 };
